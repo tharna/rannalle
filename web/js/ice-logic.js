@@ -1,11 +1,13 @@
 // Pure functions: no DOM, no network. Unit-tested in test/ice-logic.test.js.
+// User-facing text comes from i18n.js (English unless the app sets another language).
+import { t, fmtDate, fmtShortDate } from "./i18n.js";
 
 // SYKE EO_MR_VIIRS_LIE palette (from the layer's GetLegendGraphic).
 export const ICE_CLASSES = [
-  { code: 1, kind: "ice", label: "Snow-covered ice", rgb: [57, 184, 163] },
-  { code: 2, kind: "ice", label: "Ice (partly snow-covered or snow-free)", rgb: [171, 217, 233] },
-  { code: 3, kind: "open", label: "Open water", rgb: [69, 117, 180] },
-  { code: 5, kind: "cloud", label: "Cloud", rgb: [254, 224, 144] },
+  { code: 1, kind: "ice", labelKey: "class.snowIce", rgb: [57, 184, 163] },
+  { code: 2, kind: "ice", labelKey: "class.ice", rgb: [171, 217, 233] },
+  { code: 3, kind: "open", labelKey: "class.open", rgb: [69, 117, 180] },
+  { code: 5, kind: "cloud", labelKey: "class.cloud", rgb: [254, 224, 144] },
 ];
 
 // A day only gets a status if at least this share of the lake is visible.
@@ -288,47 +290,35 @@ export function timelineFromEntries(entries, dates, supported = true) {
  * today; in a replay it says "same day". */
 export function ageText(fromDate, ref, realToday = null) {
   const n = daysBetween(fromDate, ref);
-  if (n <= 0) return realToday && ref !== realToday ? "same day" : "today";
-  if (n === 1) return "1 day ago";
-  return `${n} days ago`;
+  if (n <= 0) return realToday && ref !== realToday ? t("age.sameDay") : t("age.today");
+  return t("age.days", { n });
 }
 
-export function formatDate(date) {
-  const d = new Date(date + "T00:00:00Z");
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
+export const formatDate = fmtDate;
+export const formatShortDate = fmtShortDate;
 
-export function formatShortDate(date) {
-  const d = new Date(date + "T00:00:00Z");
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-}
-
-export const STATUS_TEXT = {
-  frozen: "Frozen",
-  partly: "Partly frozen",
-  open: "Open water",
-  nodata: "No satellite view",
-  unsupported: "Too small for satellite",
-};
+/** Status label: frozen, partly, open, nodata, unsupported, signal, model-frozen, ... */
+export const statusText = (status) => t(`status.${status}`);
 
 /** One-line description in the plan's wording style. */
 export function describeSatellite(timeline, today, realToday = null) {
   const view = latestView(timeline);
   if (!timeline.length || timeline.every((d) => d.status === "unsupported")) {
-    return "Not supported: the lake is too small for the satellite ice product.";
+    return t("sat.unsupported");
   }
   if (!view) {
     const oldest = sortDesc(timeline).at(-1)?.date;
-    return `No satellite view since at least ${formatDate(oldest)}.`;
+    return t("sat.noViewSince", { date: formatDate(oldest) });
   }
   const age = ageText(view.date, today, realToday);
   if (view.status === "frozen") {
     const run = continuousIceSince(timeline);
-    const since = run ? `${run.atLeast ? "at least " : ""}since ${formatShortDate(run.since)}` : "";
-    return `Frozen ${since} (satellite, ${age}).`.replace("  ", " ");
+    return run
+      ? t("sat.frozenSince", { atLeast: run.atLeast, date: formatShortDate(run.since), age })
+      : t("sat.frozen", { age });
   }
-  if (view.status === "open") return `Open water (satellite, ${age}).`;
-  return `Partly frozen, about ${Math.round(view.iceShare * 100)}% ice (satellite, ${age}).`;
+  if (view.status === "open") return t("sat.open", { age });
+  return t("sat.partly", { pct: Math.round(view.iceShare * 100), age });
 }
 
 /**
@@ -347,12 +337,70 @@ export function describeRadar(passes, asOf, realToday = null) {
   const upTo = [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
   const latest = upTo[0] ?? null;
   const lastSignal = upTo.find((p) => p.signal) ?? null;
-  if (!latest) return { latest, lastSignal, lead: "No radar passes yet this season." };
+  if (!latest) return { latest, lastSignal, lead: t("radar.noPasses") };
   const age = ageText(latest.date, asOf, realToday);
-  const lead = latest.signal
-    ? `Ice signal on ${formatShortDate(latest.date)} (radar, ${age}).`
-    : `No clear ice signal on ${formatShortDate(latest.date)} (radar, ${age}).`;
+  const lead = t(latest.signal ? "radar.signal" : "radar.noSignal", { date: formatShortDate(latest.date), age });
   return { latest, lastSignal, lead };
+}
+
+// A satellite view or radar pass counts as current for this many days.
+export const OPTICAL_FRESH_DAYS = 3;
+export const RADAR_FRESH_DAYS = 6;
+
+/**
+ * The "right now" summary for one lake: which evidence leads, and the latest
+ * fact from every source. Freshest direct evidence wins:
+ *   1. a satellite view at most OPTICAL_FRESH_DAYS old
+ *   2. a radar ice signal at most RADAR_FRESH_DAYS old
+ *   3. the freeze-over model, unless a satellite view of open water came after
+ *      the model's freeze-over date (the model knows nothing about break-up)
+ * Returns data only; the app turns it into text.
+ *
+ * input: {timeline, radarPasses, supported, freeze: {est, params} | null,
+ *         stations: [{name, distanceKm, readings}], asOf, realToday}
+ */
+export function lakeOverview({ timeline = [], radarPasses = [], supported = true, freeze = null, stations = [], asOf, realToday = null }) {
+  const view = latestView(timeline);
+  const radar = describeRadar(radarPasses, asOf, realToday);
+  const age = (d) => daysBetween(d, asOf);
+
+  let model = null;
+  if (freeze?.est && freeze?.params) {
+    const { est, params } = freeze;
+    if (est.date) {
+      const lo = addDays(est.date, -params.error.p90);
+      const hi = addDays(est.date, -params.error.p10);
+      const contradicted = view && view.status === "open" && view.date > est.date;
+      model = { date: est.date, window: [lo, hi], phase: asOf < hi ? "now" : "frozen", contradicted };
+    } else {
+      model = { date: null, progress: est.progress, phase: "notYet", contradicted: false };
+    }
+  }
+
+  let station = null;
+  for (const s of stations) {
+    const reading = (s.readings || []).find((r) => r.date <= asOf && (r.total != null || r.weak));
+    if (reading) {
+      station = { ...s, reading };
+      break;
+    }
+  }
+
+  let status = "unknown";
+  let basis = "none";
+  if (view && age(view.date) <= OPTICAL_FRESH_DAYS) {
+    status = view.status;
+    basis = "satellite";
+  } else if (radar.latest?.signal && age(radar.latest.date) <= RADAR_FRESH_DAYS) {
+    status = "signal";
+    basis = "radar";
+  } else if (model && !model.contradicted) {
+    status = !model.date ? "model-open" : model.phase === "now" ? "model-now" : "model-frozen";
+    basis = "model";
+  } else if (!supported) {
+    status = "unsupported";
+  }
+  return { status, basis, view, radar, model, station, supported };
 }
 
 function sortDesc(timeline) {

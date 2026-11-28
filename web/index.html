@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="fi">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Rannalle lake ice</title>
-    <meta name="description" content="Rannalle v0: what is each pilot lake like right now, and how sure are we? Satellite ice, station thickness and weather, with data age." />
+    <title>Rannalle – järvien jäätilanne</title>
+    <meta name="description" content="Rannalle: millainen järvi on nyt, ja kuinka varmasti sen tiedämme? Satelliitti, tutka, mittauspaikat ja säätiedot sekä tietojen ikä." />
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
@@ -12,49 +12,45 @@
     <header class="topbar">
       <div class="brand">
         <strong>Rannalle</strong>
-        <span class="tag">v0 · data spike</span>
+        <span class="tag" data-i18n="app.tag"></span>
       </div>
-      <label class="asof">
-        <span>Conditions as of</span>
-        <input type="date" id="asof" />
-      </label>
+      <div class="controls">
+        <label class="asof">
+          <span data-i18n="app.asof"></span>
+          <input type="date" id="asof" />
+        </label>
+        <button type="button" id="lang-switch" class="lang"></button>
+      </div>
     </header>
 
     <main class="layout">
       <section class="map-wrap" aria-label="Map">
         <div id="map"></div>
         <div class="map-date" aria-live="polite">
-          <button type="button" id="map-prev" aria-label="Previous day">‹</button>
-          <span>Satellite ice layer: <strong id="map-date-label">…</strong></span>
-          <button type="button" id="map-next" aria-label="Next day">›</button>
+          <button type="button" id="map-prev" data-i18n-aria="map.prev">‹</button>
+          <span><span data-i18n="map.layer"></span>: <strong id="map-date-label">…</strong></span>
+          <button type="button" id="map-next" data-i18n-aria="map.next">›</button>
         </div>
         <details class="legend" open>
-          <summary>Satellite ice layer</summary>
+          <summary data-i18n="map.layer"></summary>
           <ul id="legend-items"></ul>
-          <p class="fine">SYKE VIIRS lake ice extent. Blank lakes = no view that day (darkness or not yet processed).</p>
+          <p class="fine" data-i18n="map.legendNote"></p>
         </details>
       </section>
 
-      <aside class="panel" aria-label="Lake details">
-        <div class="safety-banner" role="note">
-          This app describes conditions and how old the data is. It never tells you the ice is safe.
-        </div>
+      <aside class="panel">
+        <div class="safety-banner" role="note" data-i18n="app.safetyBanner"></div>
 
         <section class="lakes">
-          <h2>Pilot lakes</h2>
-          <p class="scan" id="scan-status">Loading satellite days…</p>
+          <h2 data-i18n="app.lakes"></h2>
+          <p class="scan" id="scan-status"></p>
           <ul id="lake-list"></ul>
         </section>
 
         <section id="lake-detail" class="detail" hidden></section>
 
         <footer class="sources">
-          <p>
-            Data: <a href="https://www.syke.fi/en/environmental-data/open-web-services/eo-web-map-services">SYKE EO web map services</a>,
-            <a href="https://www.syke.fi/en-US/Open_information/Open_web_services/Environmental_data_API">SYKE hydrology API</a>,
-            <a href="https://en.ilmatieteenlaitos.fi/open-data">FMI open data</a> (CC BY 4.0).
-            Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.
-          </p>
+          <p data-i18n="app.sources"></p>
         </footer>
       </aside>
     </main>

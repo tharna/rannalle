@@ -19,6 +19,7 @@ import {
   timelineFromEntries,
   ageText,
   describeRadar,
+  thicknessEstimate,
 } from "../web/js/ice-logic.js";
 
 test("describeRadar: latest pass up to as-of, never says open water", () => {
@@ -183,4 +184,24 @@ test("describeSatellite uses honest wording", () => {
   assert.match(describeSatellite(tl([["2026-11-27", "nodata"], ["2026-11-26", "frozen"], ["2026-11-20", "open"]]), today), /Frozen since 26 Nov \(satellite, 2 days ago\)/);
   assert.match(describeSatellite(tl([["2026-11-27", "unsupported"]]), today), /too small/);
   assert.match(describeSatellite(tl([["2026-11-28", "partly"]]), today), /about 40% ice \(satellite, today\)/);
+});
+
+test("thicknessEstimate: basis and suppression", () => {
+  const daily = [
+    { date: "2026-01-01", t: 1 },
+    ...Array.from({ length: 30 }, (_, i) => ({ date: addDays("2026-01-02", i), t: -5 })),
+  ];
+  // no satellite views: counts from when the air froze (1 Jan peak), 30 days x 5
+  const air = thicknessEstimate([], daily, "2026-01-31");
+  assert.equal(air.basis, "air");
+  assert.equal(air.fdd.fdd, 150);
+  assert.deepEqual(air.range, stefanRange(150));
+  // an open view 10 days before as-of: count from the day after it
+  const tl = [{ date: "2026-01-21", status: "open", iceShare: 0 }];
+  const lo = thicknessEstimate(tl, daily, "2026-01-31");
+  assert.equal(lo.basis, "last-open");
+  assert.equal(lo.from, "2026-01-22");
+  assert.equal(lo.fdd.fdd, 50);
+  // an open view 2 days ago: no estimate
+  assert.equal(thicknessEstimate([{ date: "2026-01-29", status: "open", iceShare: 0 }], daily, "2026-01-31").kind, "open");
 });

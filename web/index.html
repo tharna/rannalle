@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rannalle lake ice</title>
+    <meta name="description" content="Rannalle v0: what is each pilot lake like right now, and how sure are we? Satellite ice, station thickness and weather, with data age." />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <strong>Rannalle</strong>
+        <span class="tag">v0 · data spike</span>
+      </div>
+      <label class="asof">
+        <span>Conditions as of</span>
+        <input type="date" id="asof" />
+      </label>
+    </header>
+
+    <main class="layout">
+      <section class="map-wrap" aria-label="Map">
+        <div id="map"></div>
+        <div class="map-date" aria-live="polite">
+          <button type="button" id="map-prev" aria-label="Previous day">‹</button>
+          <span>Satellite ice layer: <strong id="map-date-label">…</strong></span>
+          <button type="button" id="map-next" aria-label="Next day">›</button>
+        </div>
+        <details class="legend" open>
+          <summary>Satellite ice layer</summary>
+          <ul id="legend-items"></ul>
+          <p class="fine">SYKE VIIRS lake ice extent. Blank lakes = no view that day (darkness or not yet processed).</p>
+        </details>
+      </section>
+
+      <aside class="panel" aria-label="Lake details">
+        <div class="safety-banner" role="note">
+          This app describes conditions and how old the data is. It never tells you the ice is safe.
+        </div>
+
+        <section class="lakes">
+          <h2>Pilot lakes</h2>
+          <p class="scan" id="scan-status">Loading satellite days…</p>
+          <ul id="lake-list"></ul>
+        </section>
+
+        <section id="lake-detail" class="detail" hidden></section>
+
+        <footer class="sources">
+          <p>
+            Data: <a href="https://www.syke.fi/en/environmental-data/open-web-services/eo-web-map-services">SYKE EO web map services</a>,
+            <a href="https://www.syke.fi/en-US/Open_information/Open_web_services/Environmental_data_API">SYKE hydrology API</a>,
+            <a href="https://en.ilmatieteenlaitos.fi/open-data">FMI open data</a> (CC BY 4.0).
+            Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.
+          </p>
+        </footer>
+      </aside>
+    </main>
+
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

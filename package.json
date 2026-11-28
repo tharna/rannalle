@@ -1,0 +1,11 @@
+{
+  "name": "rannalle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lake conditions PoC: per-lake ice view fusing satellite, station and weather data",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8000 --directory web"
+  }
+}

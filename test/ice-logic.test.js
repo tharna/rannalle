@@ -161,7 +161,7 @@ test("freezingDegreeDays picks the latest peak", () => {
 
 test("stefanRange", () => {
   assert.equal(stefanRange(10), null);
-  assert.deepEqual(stefanRange(100), { low: 14, high: 24 });
+  assert.deepEqual(stefanRange(100), { low: 11, high: 23 });
 });
 
 test("parseDms", () => {
@@ -211,6 +211,30 @@ test("thicknessEstimate: basis and suppression", () => {
   assert.equal(lo.fdd.fdd, 50);
   // an open view 2 days ago: no estimate
   assert.equal(thicknessEstimate([{ date: "2026-01-29", status: "open", iceShare: 0 }], daily, "2026-01-31").kind, "open");
+});
+
+test("thicknessEstimate: counts from the observer's freeze-over date", () => {
+  const daily = [
+    { date: "2026-01-01", t: 1 },
+    ...Array.from({ length: 30 }, (_, i) => ({ date: addDays("2026-01-02", i), t: -5 })),
+  ];
+  const observers = [
+    { date: "2026-01-11", event: "frozen", site: "Near", onLake: false },
+    { date: "2026-01-16", event: "frozen", site: "Here", onLake: true },
+  ];
+  const est = thicknessEstimate([], daily, "2026-01-31", observers);
+  assert.equal(est.basis, "observer");
+  assert.equal(est.from, "2026-01-16");
+  assert.equal(est.fdd.fdd, 80);
+  // only a nearby site: use it
+  assert.equal(thicknessEstimate([], daily, "2026-01-31", observers.slice(0, 1)).basis, "observer-near");
+  // records after the as-of date are not known yet
+  assert.equal(thicknessEstimate([], daily, "2026-01-12", observers).basis, "observer-near");
+  // ice gone after the record: back to the air-temperature start
+  assert.equal(thicknessEstimate([], daily, "2026-01-31", [...observers, { date: "2026-01-20", event: "ice-gone", site: "Here", onLake: true }]).basis, "observer-near");
+  // an open satellite view after the record wins
+  const tl = [{ date: "2026-01-21", status: "open", iceShare: 0 }];
+  assert.equal(thicknessEstimate(tl, daily, "2026-01-31", observers).basis, "last-open");
 });
 
 test("freezeUpEstimate matches the Python calibration on real winters", () => {

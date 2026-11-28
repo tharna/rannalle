@@ -127,7 +127,7 @@ function thicknessChecks(lake) {
   for (const r of [...(st?.readings || [])].reverse()) {
     if (!(r.total > 0)) continue;
     const s = dayState(lake, r.date);
-    const est = thicknessEstimate(s.tl, daily.filter((x) => x.date <= r.date), r.date);
+    const est = thicknessEstimate(s.tl, daily.filter((x) => x.date <= r.date), r.date, lake.file.observers || []);
     const inRange = est.kind === "range" ? r.total >= est.range.low && r.total <= est.range.high : null;
     out.push({ date: r.date, measured: r.total, snow: r.snow, est, inRange });
   }

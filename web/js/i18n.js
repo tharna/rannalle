@@ -197,6 +197,8 @@ const M = {
     "est.src": ({ lo, hi }) => `Source: FMI open data, daily mean air temperature (CC BY 4.0). Stefan's law, ${lo}–${hi} cm per √(°C·day): low end for snow-covered ice, high end for clear ice.`,
     "est.noTemps": "No temperature data for this date.",
     "est.open": ({ age }) => `No estimate: the satellite saw open water ${age}.`,
+    "est.why.observer": ({ date }) => `since SYKE's observer recorded the lake frozen (${date})`,
+    "est.why.observer-near": ({ date, site }) => `since SYKE's observer at ${site} recorded ice (${date})`,
     "est.why.satellite-ice": ({ date }) => `since the satellite first saw continuous ice (${date})`,
     "est.why.last-open": ({ date }) => `since the last satellite view of open water (${date})`,
     "est.why.air": ({ date }) => `since the air started staying below 0 °C (${date})`,
@@ -205,6 +207,7 @@ const M = {
     "est.range": ({ lo, hi, why }) => `${lo}–${hi} cm if ice grew undisturbed ${why}`,
     "est.fdd": "Freezing degree-days",
     "est.fddValue": ({ n }) => `${n} °C·days`,
+    "est.snow": ({ cm, km, date }) => `Snow on land ${cm} cm (FMI station ${km} km away, ${date}). Snow on the ice slows its growth and can push it under water as slush.`,
     "est.caveat": "Snow, slush, currents and inflows make real ice thinner and uneven. Real ice may also have formed later than the air froze.",
 
     // Community and safety
@@ -422,6 +425,8 @@ const M = {
     "est.src": ({ lo, hi }) => `Lähde: Ilmatieteen laitoksen avoin data, vuorokauden keskilämpötila (CC BY 4.0). Stefanin laki, ${String(lo).replace(".", ",")}–${String(hi).replace(".", ",")} cm / √(°C·vrk): pienempi arvo lumen peittämälle jäälle, suurempi teräsjäälle.`,
     "est.noTemps": "Ei lämpötilatietoja tälle päivälle.",
     "est.open": ({ age }) => `Ei arviota: satelliitti näki avovettä ${age}.`,
+    "est.why.observer": ({ date }) => `siitä, kun SYKEn havaitsija kirjasi järven jäätyneeksi (${date})`,
+    "est.why.observer-near": ({ date, site }) => `siitä, kun SYKEn havaitsija kirjasi jään paikassa ${site} (${date})`,
     "est.why.satellite-ice": ({ date }) => `siitä, kun satelliitti näki yhtenäisen jään (${date})`,
     "est.why.last-open": ({ date }) => `viimeisimmästä satelliitin avovesihavainnosta (${date})`,
     "est.why.air": ({ date }) => `siitä, kun ilma alkoi pysyä pakkasella (${date})`,
@@ -430,6 +435,7 @@ const M = {
     "est.range": ({ lo, hi, why }) => `${lo}–${hi} cm, jos jää on kasvanut häiriöttä ${why}`,
     "est.fdd": "Pakkasastevuorokaudet",
     "est.fddValue": ({ n }) => `${n} °C·vrk`,
+    "est.snow": ({ cm, km, date }) => `Lunta maalla ${cm} cm (FMI:n asema ${km} km päässä, ${date}). Lumi jään päällä hidastaa jään kasvua ja voi painaa jäätä veden alle kohvaksi.`,
     "est.caveat": "Lumi, kohva, virtaukset ja laskujoet tekevät todellisesta jäästä ohuempaa ja epätasaisempaa. Jää on myös voinut muodostua vasta myöhemmin kuin ilma kylmeni.",
 
     "community.title": "Asukkaiden havainnot",

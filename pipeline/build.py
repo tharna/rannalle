@@ -126,6 +126,13 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             w_error = str(err)
             log(f"FMI for {lake['id']} failed: {err}")
 
+        s_fetched, s_error, snow = now_iso(), None, None
+        try:
+            snow = fmi.daily_snow(lat, lon, start, min(end, date.today() - timedelta(days=1)))
+        except Exception as err:
+            s_error = str(err)
+            log(f"FMI snow for {lake['id']} failed: {err}")
+
         # Nearest active water temperature site within WATER_MAX_KM.
         water = None
         near_wt = syke_hydro.nearest(wt_sites, lat, lon, 1) if wt_sites else []
@@ -236,6 +243,13 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                     "maxDistanceKm": WATER_MAX_KM,
                     **({"error": wt_error} if wt_error else {}),
                 },
+                "snow": {
+                    "name": "FMI open data, daily snow depth on land (snow)",
+                    "url": fmi.WFS,
+                    "fetched": s_fetched,
+                    "licence": "CC BY 4.0",
+                    **({"error": s_error} if s_error else {}),
+                },
                 "weather": {
                     "name": "FMI open data, daily mean air temperature (tday)",
                     "url": fmi.WFS,
@@ -247,6 +261,7 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             "satellite": sat.get(lake["id"], []),
             "stations": near,
             "weather": weather,
+            "snow": snow,
             "forecast": forecast,
             "water": water,
             "observers": sorted(observers, key=lambda e: e["date"]),

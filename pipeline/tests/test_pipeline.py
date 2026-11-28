@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from PIL import Image
 
@@ -95,3 +95,19 @@ def test_fmi_daily_temps_widens_search(monkeypatch):
     monkeypatch.setattr(fmi, "_fetch", fake_fetch)
     r = fmi.daily_temps(61.2, 25.5, date(2026, 11, 1), date(2026, 11, 5))
     assert r is not None and calls == [1, 2]
+
+
+def test_fmi_daily_snow_from_november_and_no_negative_depths(monkeypatch):
+    calls = []
+
+    def fake_fetch(lat, lon, start, end, scale=1, parameter="tday"):
+        calls.append((start, parameter))
+        days = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+        return {(61.1, 24.1): {d: -1.0 if i == 0 else 12.0 for i, d in enumerate(days)}}
+
+    monkeypatch.setattr(fmi, "_fetch", fake_fetch)
+    r = fmi.daily_snow(61.0, 24.0, date(2026, 9, 1), date(2026, 11, 10))
+    assert calls[0] == (date(2026, 11, 1), "snow")
+    assert r["daily"][0] == {"date": "2026-11-01", "cm": 0.0}
+    assert r["daily"][1]["cm"] == 12.0
+    assert fmi.daily_snow(61.0, 24.0, date(2026, 9, 1), date(2026, 10, 20)) is None

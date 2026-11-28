@@ -13,7 +13,7 @@ NS = {"BsWfs": "http://xml.fmi.fi/schema/wfs/2.0", "gml": "http://www.opengis.ne
 CHUNK_DAYS = 120  # keep each request well inside FMI's time-span limit
 
 
-def _fetch(lat: float, lon: float, start: date, end: date, scale: float = 1) -> dict[tuple[float, float], dict[str, float]]:
+def _fetch(lat: float, lon: float, start: date, end: date, scale: float = 1, parameter: str = "tday") -> dict[tuple[float, float], dict[str, float]]:
     params = {
         "service": "WFS",
         "version": "2.0.0",
@@ -22,7 +22,7 @@ def _fetch(lat: float, lon: float, start: date, end: date, scale: float = 1) -> 
         "bbox": ",".join(f"{v:.3f}" for v in (lon - 0.45 * scale, lat - 0.25 * scale, lon + 0.45 * scale, lat + 0.25 * scale)),
         "starttime": f"{start.isoformat()}T00:00:00Z",
         "endtime": f"{end.isoformat()}T00:00:00Z",
-        "parameters": "tday",
+        "parameters": parameter,
     }
     body, _ = http_get(f"{WFS}?{urllib.parse.urlencode(params)}")
     return parse(body)
@@ -58,12 +58,15 @@ def daily_temps(lat: float, lon: float, start: date, end: date) -> dict | None:
     return None
 
 
-def _nearest_complete(lat: float, lon: float, start: date, end: date, scale: float) -> dict | None:
+def _nearest_complete(
+    lat: float, lon: float, start: date, end: date, scale: float, parameter: str = "tday", min_share: float = 0.8, key: str = "t"
+) -> dict | None:
     merged: dict[tuple[float, float], dict[str, float]] = {}
     chunk_start = start
     while chunk_start <= end:
         chunk_end = min(end, chunk_start + timedelta(days=CHUNK_DAYS - 1))
-        for pos, series in _fetch(lat, lon, chunk_start, chunk_end, scale).items():
+        fetched = _fetch(lat, lon, chunk_start, chunk_end, scale) if parameter == "tday" else _fetch(lat, lon, chunk_start, chunk_end, scale, parameter)
+        for pos, series in fetched.items():
             merged.setdefault(pos, {}).update(series)
         chunk_start = chunk_end + timedelta(days=1)
 
@@ -71,7 +74,7 @@ def _nearest_complete(lat: float, lon: float, start: date, end: date, scale: flo
     best = None
     for (plat, plon), series in merged.items():
         valid = sum(1 for v in series.values() if not math.isnan(v))
-        if valid / expected < 0.8:
+        if valid / expected < min_share:
             continue
         dist = haversine_km(lat, lon, plat, plon)
         if best is None or dist < best["distanceKm"]:
@@ -80,10 +83,31 @@ def _nearest_complete(lat: float, lon: float, start: date, end: date, scale: flo
                 "lon": plon,
                 "distanceKm": round(dist, 1),
                 "daily": [
-                    {"date": d, "t": None if math.isnan(v) else v} for d, v in sorted(series.items())
+                    {"date": d, key: None if math.isnan(v) else v} for d, v in sorted(series.items())
                 ],
             }
     return best
+
+
+SNOW_FROM = (11, 1)  # snow depth is fetched from 1 Nov
+
+
+def daily_snow(lat: float, lon: float, start: date, end: date) -> dict | None:
+    """Snow depth on land (cm, FMI 'snow') from the nearest station that
+    reports it on >= 60% of days from 1 Nov: {lat, lon, distanceKm,
+    daily: [{date, cm}]}. Fewer stations measure snow than temperature, so
+    the search widens up to x4. Snow on a lake is usually thinner (wind)."""
+    s = max(start, date(start.year, *SNOW_FROM))
+    if end < s:
+        return None
+    for scale in (1, 2, 3, 4):
+        best = _nearest_complete(lat, lon, s, end, scale, parameter="snow", min_share=0.6, key="cm")
+        if best:
+            for d in best["daily"]:
+                if d["cm"] is not None and d["cm"] < 0:  # -1 = no snow
+                    d["cm"] = 0.0
+            return best
+    return None
 
 
 FORECAST_QUERY = "fmi::forecast::edited::weather::scandinavia::point::simple"

@@ -1,0 +1,69 @@
+{
+  "generated": "2026-11-28",
+  "method": "docs/freezeup-model.md",
+  "reference": "SYKE JaatJaanlahto code 29 (whole view frozen)",
+  "trainingWinters": "1990-2024",
+  "lakes": {
+    "nasijarvi": {
+      "b": 3,
+      "K": 210,
+      "calibration": "site",
+      "site": 322,
+      "note": "Calibrated on the Näsijärvi, Tampere observer site.",
+      "error": {
+        "n": 32,
+        "mae": 7.5,
+        "within3": 0.25,
+        "within7": 0.62,
+        "p10": -15,
+        "p90": 10
+      }
+    },
+    "pyhajarvi-tampere": {
+      "b": 2,
+      "K": 105,
+      "calibration": "general",
+      "site": null,
+      "note": "General calibration; the Pyhäjärvi site has too few winters.",
+      "error": {
+        "n": 165,
+        "mae": 9.6,
+        "within3": 0.36,
+        "within7": 0.61,
+        "p10": -14,
+        "p90": 18
+      }
+    },
+    "vanajavesi": {
+      "b": 2,
+      "K": 105,
+      "calibration": "general",
+      "site": null,
+      "note": "General calibration; the Vanajavesi site has too few winters.",
+      "error": {
+        "n": 165,
+        "mae": 9.6,
+        "within3": 0.36,
+        "within7": 0.61,
+        "p10": -14,
+        "p90": 18
+      }
+    },
+    "mallasvesi": {
+      "b": 2,
+      "K": 105,
+      "calibration": "general",
+      "site": null,
+      "note": "General calibration; no observer site on Mallasvesi.",
+      "error": {
+        "n": 165,
+        "mae": 9.6,
+        "within3": 0.36,
+        "within7": 0.61,
+        "p10": -14,
+        "p90": 18
+      }
+    },
+    "iidesjarvi": null
+  }
+}

@@ -17,6 +17,8 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
   age, plus a 45-day timeline and "frozen since" when the satellite saw it.
 - **Radar ice signal** from Sentinel-1, which works in cloud and darkness:
   "ice signal" or "no clear ice signal", never "open water".
+- **Freeze-over estimate** from air temperatures, calibrated per lake on SYKE
+  observer records since 1990 and shown as a likely date window.
 - **Measured ice thickness** at the nearest SYKE station, with its date,
   distance and "near shore" label.
 - **Air-temperature estimate**: freezing degree-days from FMI turned into a
@@ -91,7 +93,9 @@ docs/
   week1-findings.md   what the data spike found so far
   week2-radar.md      radar ice signal: method, results, caveats
   validation-2025-26.md  winter 2025-26 against the success criteria (generated)
+  freezeup-model.md   air-temperature freeze-up model: method and accuracy (generated)
 validation/           replays a season through the app logic: npm run validate
+                      freezeup_calibration.py refits the freeze-up model (yearly)
 ```
 
 To regenerate the lake masks (needs Python with `pillow` and `shapely`):

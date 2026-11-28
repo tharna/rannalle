@@ -688,3 +688,25 @@ clear. Rule tested: **frozen** if ice ≥ 60%, **open** if water ≥ 50%.
 | 2026-04-27 | 42% | 0% | 100% | 0.022 | 0.43 | cloud |  |
 | 2026-04-28 | 0% |  |  |  |  | cloud |  |
 | 2026-04-30 | 0% |  |  |  |  | cloud |  |
+
+## Spring brightness check, tested on both winters
+
+The classification marks melting, snow-free ice as water in spring. Added rule,
+from 1 February: a pass classed as water counts as **frozen** if the lake's
+median green reflectance is ≥ 0.02, as **unsure** between 0.012 and 0.02, and
+**open** only below 0.012. The threshold was chosen on 2025–26 and checked on
+2024–25 (`docs/sentinel2-test-2024-25.md`), counting every view without a
+margin around the observed dates:
+
+| Winter | Rule | "Frozen" right | "Open" right | Unsure |
+| --- | --- | --- | --- | --- |
+| 2025–26 | classification only | 29 of 29 | 47 of 78 | — |
+| 2025–26 | with brightness check | 55 of 56 | 45 of 46 | 5 |
+| 2024–25 (held out) | classification only | 31 of 31 | 33 of 75 | — |
+| 2024–25 (held out) | with brightness check | 63 of 65 | 25 of 33 | 8 |
+
+Remaining errors in 2024–25: four "open" calls in the last days before the
+observed ice-gone date (within 1–7 days), and four December–January passes
+classed as bright water (green 0.07–0.21) during a mild winter on Päijänne,
+Kallavesi and Pielinen. Two "frozen" calls on Saimaa came on and two days
+after the observed ice-gone date.

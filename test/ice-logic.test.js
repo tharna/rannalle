@@ -24,6 +24,8 @@ import {
   freezeUpEstimate,
   lakeOverview,
   recentReports,
+  freezeUpProjection,
+  latestWaterTemp,
 } from "../web/js/ice-logic.js";
 
 test("describeRadar: latest pass up to as-of, never says open water", () => {
@@ -304,4 +306,30 @@ test("recentReports: residents only, last 30 days, own lake first", () => {
     r("2026-01-25", false), // after as-of
   ];
   assert.deepEqual(recentReports(reports, "2026-01-22").map((x) => x.date), ["2026-01-18", "2026-01-20"]);
+});
+
+test("freezeUpProjection runs the model on into the forecast", () => {
+  const obs = [
+    ...Array.from({ length: 20 }, (_, i) => ({ date: addDays("2026-09-15", i), t: 5 })),
+    ...Array.from({ length: 50 }, (_, i) => ({ date: addDays("2026-10-05", i), t: -1 })),
+  ];
+  // b=0, K=80: 50 lost by 23 Nov; forecast -10/day adds 30 more by the 3rd day
+  const fc = Array.from({ length: 5 }, (_, i) => ({ date: addDays("2026-11-24", i), t: -10 }));
+  const p = freezeUpProjection(obs, fc, { b: 0, K: 80 });
+  assert.equal(p.date, "2026-11-26");
+  assert.equal(p.until, "2026-11-28");
+  // warm forecast: not reached, progress stays at 50/80
+  const warm = fc.map((d) => ({ ...d, t: 3 }));
+  const q = freezeUpProjection(obs, warm, { b: 0, K: 80 });
+  assert.equal(q.date, null);
+  assert.ok(q.progress < 0.63);
+  // already frozen over by observations: no projection
+  assert.equal(freezeUpProjection(obs, fc, { b: 0, K: 20 }), null);
+});
+
+test("latestWaterTemp: recent reading only", () => {
+  const water = { name: "Näsijärvi, Kyrönlahti", lake: "Näsijärvi", distanceKm: 13.4, daily: [{ date: "2026-11-20", t: 1.9 }, { date: "2026-11-27", t: 0.7 }] };
+  assert.equal(latestWaterTemp(water, "2026-11-28").t, 0.7);
+  assert.equal(latestWaterTemp(water, "2026-11-25").t, 1.9);
+  assert.equal(latestWaterTemp(water, "2026-12-20"), null);
 });

@@ -14,7 +14,7 @@ const plural = (n, one, many) => (n === 1 ? one : many);
 
 const M = {
   en: {
-    "app.title": "Rannalle lake ice",
+    "app.title": "Rannalle? Lake ice",
     "app.tag": "pilot",
     "app.asof": "Conditions as of",
     "app.lang": "Suomeksi",
@@ -73,6 +73,10 @@ const M = {
     "sum.fact.station": ({ value, date, age, name, km }) => `Station: ${value} near shore, ${date} (${age}), ${name}, ${km} km away.`,
     "sum.fact.stationNone": ({ name }) => `Station: no readings yet this season (${name}).`,
     "sum.never": "None of this tells you whether the ice will hold you.",
+    "sum.fact.forecast": ({ date }) => `Forecast: if it holds, the model reaches freeze-over around ${date}.`,
+    "sum.fact.forecastNot": ({ until, pct }) => `Forecast: no freeze-over by ${until}; ${pct}% of the cooling it needs by then.`,
+    "sum.fact.water": ({ t, date, age, site, km }) => `Water temperature: ${t} °C, ${date} (${age}), ${site}, ${km} km away.`,
+    "freeze.forecastSrc": ({ date }) => `Forecast: FMI open data, about 9 days ahead, issued ${date}. A forecast run of the model, not an observation.`,
 
     // Satellite card
     "sat.title": "Satellite ice",
@@ -202,7 +206,7 @@ const M = {
   },
 
   fi: {
-    "app.title": "Rannalle – järvien jäätilanne",
+    "app.title": "Rannalle? – järvien jäätilanne",
     "app.tag": "kokeilu",
     "app.asof": "Tilanne päivältä",
     "app.lang": "In English",
@@ -260,6 +264,10 @@ const M = {
     "sum.fact.station": ({ value, date, age, name, km }) => `Mittauspaikka: ${value} rannan lähellä, ${date} (${age}), ${name}, ${km} km päässä.`,
     "sum.fact.stationNone": ({ name }) => `Mittauspaikka: ei vielä lukemia tällä kaudella (${name}).`,
     "sum.never": "Mikään näistä ei kerro, kantaako jää.",
+    "sum.fact.forecast": ({ date }) => `Ennuste: jos sääennuste pitää, malli saavuttaa jäätymisen noin ${date}.`,
+    "sum.fact.forecastNot": ({ until, pct }) => `Ennuste: ei jäätymistä ${until} mennessä; jäähtymisestä kertyisi ${pct} %.`,
+    "sum.fact.water": ({ t, date, age, site, km }) => `Veden lämpötila: ${String(t).replace(".", ",")} °C, ${date} (${age}), ${site}, ${km} km päässä.`,
+    "freeze.forecastSrc": ({ date }) => `Ennuste: Ilmatieteen laitoksen avoin data, noin 9 päivää eteenpäin, julkaistu ${date}. Mallin ajo sääennusteella, ei havainto.`,
 
     "sat.title": "Satelliitin jäähavainto",
     "sat.src": "Lähde: SYKE, VIIRS-jäätilannetuote (EO_MR_VIIRS_LIE), päivittäin, julkaistaan seuraavana päivänä.",

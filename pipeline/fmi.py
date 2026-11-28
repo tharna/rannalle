@@ -75,3 +75,57 @@ def daily_temps(lat: float, lon: float, start: date, end: date) -> dict | None:
                 ],
             }
     return best
+
+
+FORECAST_QUERY = "fmi::forecast::edited::weather::scandinavia::point::simple"
+MIN_HOURS_PER_DAY = 12  # a day needs at least this many hourly values to count
+
+
+def parse_hourly(xml_bytes: bytes) -> list[tuple[str, float]]:
+    """[(ISO time, value)] from a BsWfs 'simple' response, NaNs dropped."""
+    root = ET.fromstring(xml_bytes)
+    out = []
+    for el in root.iter(f"{{{NS['BsWfs']}}}BsWfsElement"):
+        t = el.find("BsWfs:Time", NS)
+        v = el.find("BsWfs:ParameterValue", NS)
+        if t is None or v is None:
+            continue
+        try:
+            value = float(v.text)
+        except (TypeError, ValueError):
+            continue
+        if not math.isnan(value):
+            out.append((t.text, value))
+    return out
+
+
+def daily_means(hourly: list[tuple[str, float]], min_hours: int = MIN_HOURS_PER_DAY) -> list[dict]:
+    """Hourly (UTC) values -> [{date, t}] for days with enough hours."""
+    by_day: dict[str, list[float]] = {}
+    for ts, v in hourly:
+        by_day.setdefault(ts[:10], []).append(v)
+    return [
+        {"date": d, "t": round(sum(vs) / len(vs), 2)}
+        for d, vs in sorted(by_day.items())
+        if len(vs) >= min_hours
+    ]
+
+
+def forecast_daily(lat: float, lon: float, days: int = 10) -> dict:
+    """FMI's edited point forecast (about 9-10 days) as daily mean air
+    temperatures: {issued, daily: [{date, t}]}."""
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    params = {
+        "service": "WFS",
+        "version": "2.0.0",
+        "request": "getFeature",
+        "storedquery_id": FORECAST_QUERY,
+        "latlon": f"{lat:.4f},{lon:.4f}",
+        "parameters": "Temperature",
+        "timestep": "60",
+        "endtime": (now + timedelta(days=days)).strftime("%Y-%m-%dT00:00:00Z"),
+    }
+    body, _ = http_get(f"{WFS}?{urllib.parse.urlencode(params)}")
+    return {"issued": now.replace(microsecond=0).isoformat().replace("+00:00", "Z"), "daily": daily_means(parse_hourly(body))}

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   classifyPixel,
   countLakeClasses,
@@ -20,6 +21,7 @@ import {
   ageText,
   describeRadar,
   thicknessEstimate,
+  freezeUpEstimate,
 } from "../web/js/ice-logic.js";
 
 test("describeRadar: latest pass up to as-of, never says open water", () => {
@@ -204,4 +206,26 @@ test("thicknessEstimate: basis and suppression", () => {
   assert.equal(lo.fdd.fdd, 50);
   // an open view 2 days ago: no estimate
   assert.equal(thicknessEstimate([{ date: "2026-01-29", status: "open", iceShare: 0 }], daily, "2026-01-31").kind, "open");
+});
+
+test("freezeUpEstimate matches the Python calibration on real winters", () => {
+  const vectors = JSON.parse(readFileSync(new URL("./fixtures/freezeup-vectors.json", import.meta.url), "utf8"));
+  assert.ok(vectors.length >= 3);
+  for (const v of vectors) {
+    assert.equal(freezeUpEstimate(v.daily, { b: v.b, K: v.K }).date, v.expected);
+  }
+});
+
+test("freezeUpEstimate: progress before freeze-over, nothing before 15 Oct", () => {
+  const daily = [
+    ...Array.from({ length: 16 }, (_, i) => ({ date: addDays("2026-09-15", i), t: 10 })),
+    ...Array.from({ length: 10 }, (_, i) => ({ date: addDays("2026-10-01", i), t: -3 })),
+  ];
+  // b=0, K=20: 20 degree-days lost by 7 Oct, but the earliest allowed day is 15 Oct
+  const r = freezeUpEstimate(daily, { b: 0, K: 20 });
+  assert.equal(r.date, null);
+  assert.equal(r.progress, 1);
+  const r2 = freezeUpEstimate(daily, { b: 0, K: 60 });
+  assert.equal(r2.date, null);
+  assert.equal(r2.progress, 0.5);
 });

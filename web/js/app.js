@@ -3,6 +3,7 @@ import {
   STATUS_TEXT,
   latestView,
   thicknessEstimate,
+  freezeUpEstimate,
   describeSatellite,
   describeRadar,
   dateRangeBack,
@@ -60,7 +61,12 @@ async function init() {
     (c) => `<li><span class="swatch" style="background:rgb(${c.rgb.join(",")})"></span>${esc(c.label)}</li>`,
   ).join("");
 
-  const [masks, index] = await Promise.all([fetch("data/lakes.json").then((r) => r.json()), loadSeasonIndex()]);
+  const [masks, index, freezeModel] = await Promise.all([
+    fetch("data/lakes.json").then((r) => r.json()),
+    loadSeasonIndex(),
+    fetch("data/freezeup-model.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  state.freezeModel = freezeModel;
   state.lakes = masks.lakes;
   state.seasons = index.seasons;
   if (!state.lakes.some((l) => l.id === state.selected)) state.selected = null;
@@ -200,6 +206,7 @@ function renderDetail() {
     </header>
     ${satelliteCard(lake, files)}
     ${radarCard(lake, files)}
+    ${freezeCard(lake, files)}
     ${stationCard(lake, files)}
     ${estimateCard(lake, files)}
     ${communityCard(lake)}
@@ -300,6 +307,34 @@ function radarCard(lake, files) {
       <span class="chip signal">ice signal</span> <span class="chip nodata">no clear signal</span>
     </span><span>${formatShortDate(state.dates[0])}</span></div>
     ${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}${src}`;
+}
+
+function freezeCard(lake, files) {
+  const head = `<div class="card"><h3>Freeze-over (air-temperature model)</h3>`;
+  const src = `<p class="src">Calibrated on SYKE observer records 1990–2024 and FMI temperatures. <a href="https://github.com/tharna/rannalle/blob/main/docs/freezeup-model.md">How the model works</a></p></div>`;
+  if (!state.loaded) return `${head}<p class="note">Loading…</p>${src}`;
+  const params = state.freezeModel?.lakes?.[lake.id];
+  if (!params) return `${head}<p class="note">Not calibrated for this lake. Small, shallow lakes freeze much earlier than the observed lakes the model learned from.</p>${src}`;
+  const daily = (files?.current?.weather?.daily || []).filter((d) => d.date <= state.asOf);
+  const est = freezeUpEstimate(daily, params);
+  if (!est) return `${head}<p class="note">No temperature data for this date.</p>${src}`;
+  const e = params.error;
+  const notes = [
+    "An estimate from air temperatures, not an observation. It says nothing about whether the ice holds.",
+    `${params.note} Mean error ${e.mae} days; within a week in ${Math.round(e.within7 * 100)}% of past winters.`,
+  ];
+  let lead;
+  if (est.date) {
+    // error = model - observed, so observed lies in [model - p90, model - p10]
+    const lo = addDays(est.date, -e.p90);
+    const hi = addDays(est.date, -e.p10);
+    lead = `The model puts freeze-over at ${formatShortDate(est.date)}.`;
+    notes.unshift(`Judging by past winters, the real date is most likely between ${formatShortDate(lo)} and ${formatShortDate(hi)} (8 in 10 winters).`);
+    if (state.asOf < hi) notes.unshift("The lake may not be frozen over yet.");
+  } else {
+    lead = `Not frozen over yet by the model: ${Math.round(est.progress * 100)}% of the cooling it needs (temperatures to ${formatShortDate(est.lastDate)}).`;
+  }
+  return `${head}<p class="lead">${esc(lead)}</p>${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}${src}`;
 }
 
 function stationCard(lake, files) {

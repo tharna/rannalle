@@ -10,6 +10,7 @@ import {
   describeRadar,
   thicknessEstimate,
   freezingDegreeDays,
+  freezeUpEstimate,
   STEFAN_ALPHA_LOW,
   STEFAN_ALPHA_HIGH,
   dateRangeBack,
@@ -29,6 +30,7 @@ const read = (p) => JSON.parse(readFileSync(new URL(p, root), "utf8"));
 
 const masks = read("web/data/lakes.json");
 const ref = read("validation/reference-2025-26.json");
+const freezeModel = read("web/data/freezeup-model.json");
 const lakes = masks.lakes.map((l) => ({ ...l, file: read(`web/data/seasons/${SEASON}/${l.id}.json`) }));
 
 const days = [];
@@ -68,7 +70,11 @@ function iceEvents(lake) {
 
 function compareDates(lake, ev) {
   const sites = ref.sites.filter((s) => s.lake === lake.id || (ref.proxy[lake.id] || []).includes(s.id));
+  const params = freezeModel.lakes[lake.id];
+  const model = params ? freezeUpEstimate((lake.file.weather?.daily || []).filter((d) => d.date <= "2026-02-28"), params)?.date : null;
   return sites.map((s) => ({
+    modelApp: model,
+    modelErr: model ? daysBetween(s.frozen, model) : null,
     site: s.name,
     proxy: s.lake !== lake.id,
     freezeRef: s.frozen,
@@ -148,6 +154,9 @@ L.push(
   `| Freeze-up dates | ±3 days on 4 of 5 lakes | ${within(dateRows, "freezeErr")} of ${dateRows.length} comparisons within ±3 days (direct: ${within(direct, "freezeErr")} of ${direct.length}) | ${within(dateRows, "freezeErr") >= 4 ? "Pass" : "Fail"} |`,
 );
 L.push(
+  `| Freeze-up, air-temperature model | ±3 days on 4 of 5 lakes | ${within(dateRows, "modelErr")} of ${dateRows.length} comparisons within ±3 days (direct: ${within(direct, "modelErr")} of ${direct.length}); errors ${dateRows.map((d) => sign(d.modelErr)).join(", ")} days. Winter 2025–26 was held out of the calibration | ${within(dateRows, "modelErr") >= 4 ? "Pass" : "Fail"} |`,
+);
+L.push(
   `| Break-up dates | ±3 days on 4 of 5 lakes | ${within(dateRows, "breakErr")} of ${dateRows.length} comparisons within ±3 days (direct: ${within(direct, "breakErr")} of ${direct.length}) | ${within(dateRows, "breakErr") >= 4 ? "Pass" : "Fail"} |`,
 );
 L.push(
@@ -164,19 +173,19 @@ L.push("");
 L.push("## 1. Freeze-up and break-up dates");
 L.push("");
 L.push(
-  "App freeze-up = first day the app showed ice evidence (optical frozen view or radar ice signal). App break-up = first optical open-water view after the last ice evidence. Error = app date minus observed date (positive = app late).",
+  "App freeze-up = first day the app showed ice evidence (optical frozen view or radar ice signal). Model frozen = the air-temperature model's date (docs/freezeup-model.md), calibrated on 1990–2024 only. App break-up = first optical open-water view after the last ice evidence. Error = app date minus observed date (positive = app late).",
 );
 L.push("");
-L.push("| Lake | Compared with | Observed frozen | App ice from | Error (days) | Observed ice gone | App open from | Error (days) |");
-L.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
+L.push("| Lake | Compared with | Observed frozen | App ice from | Error (days) | Model frozen | Error (days) | Observed ice gone | App open from | Error (days) |");
+L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 for (const r of results) {
   if (!r.dates.length) {
-    L.push(`| ${r.lake.name} | no reference site | — | ${r.ev.firstIce ?? "—"} | — | — | ${r.ev.openAfter ?? "—"} | — |`);
+    L.push(`| ${r.lake.name} | no reference site | — | ${r.ev.firstIce ?? "—"} | — | — | — | — | ${r.ev.openAfter ?? "—"} | — |`);
     continue;
   }
   for (const d of r.dates) {
     L.push(
-      `| ${r.lake.name} | ${d.site}${d.proxy ? " *(proxy)*" : ""} | ${d.freezeRef} | ${d.freezeApp ?? "—"} (${r.ev.firstIceBy ?? "—"}) | ${sign(d.freezeErr)} | ${d.breakRef} | ${d.breakApp ?? "—"} | ${sign(d.breakErr)} |`,
+      `| ${r.lake.name} | ${d.site}${d.proxy ? " *(proxy)*" : ""} | ${d.freezeRef} | ${d.freezeApp ?? "—"} (${r.ev.firstIceBy ?? "—"}) | ${sign(d.freezeErr)} | ${d.modelApp ?? "—"} | ${sign(d.modelErr)} | ${d.breakRef} | ${d.breakApp ?? "—"} | ${sign(d.breakErr)} |`,
     );
   }
 }

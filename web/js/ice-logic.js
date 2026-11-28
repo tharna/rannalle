@@ -180,6 +180,40 @@ export function thicknessEstimate(timeline, daily, asOf) {
   return { kind: range ? "range" : "early", range, fdd, basis, from };
 }
 
+/**
+ * Air-temperature freeze-up model, calibrated in validation/freezeup_calibration.py
+ * (keep the two in step: test/fixtures/freezeup-vectors.json checks parity).
+ * From 15 Sept, run = running sum of (T - b); once run stops making new peaks
+ * the lake loses heat, and when it has lost K degree-days since the last peak
+ * (on or after 15 Oct) the lake is modelled frozen over.
+ * daily: [{date, t}] up to the as-of date. params: {b, K}.
+ * Returns {date: first modelled freeze-over day or null, progress: share of K
+ * reached on the last day (0-1), lastDate}.
+ */
+export function freezeUpEstimate(daily, params) {
+  const { b, K } = params;
+  const days = [...daily].filter((d) => Number.isFinite(d.t)).sort((x, y) => (x.date < y.date ? -1 : 1));
+  if (!days.length) return null;
+  const season = seasonStart(days.at(-1).date).slice(0, 4);
+  const from = `${season}-09-15`;
+  const earliest = `${season}-10-15`;
+  let run = 0;
+  let peak = 0;
+  let lost = 0;
+  for (const d of days) {
+    if (d.date < from) continue;
+    run += d.t - b;
+    if (run >= peak) {
+      peak = run;
+      lost = 0;
+    } else {
+      lost = peak - run;
+      if (lost >= K && d.date >= earliest) return { date: d.date, progress: 1, lastDate: days.at(-1).date };
+    }
+  }
+  return { date: null, progress: K > 0 ? Math.min(1, lost / K) : 1, lastDate: days.at(-1).date };
+}
+
 /** Stefan's-law ice thickness range in cm, or null when too early. */
 export function stefanRange(fdd) {
   if (!Number.isFinite(fdd) || fdd < MIN_FDD_FOR_ESTIMATE) return null;

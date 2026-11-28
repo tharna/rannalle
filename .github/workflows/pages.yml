@@ -40,9 +40,17 @@ jobs:
         run: |
           npm test
           python -m pytest -q pipeline/tests
+      - id: pages
+        uses: actions/configure-pages@v5
       - name: Fetch and clip lake data (current season)
+        env:
+          # Radar is skipped (and noted in the data) if these secrets are unset.
+          CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
+          CDSE_CLIENT_SECRET: ${{ secrets.CDSE_CLIENT_SECRET }}
+          # The previous run's radar results are read back from the live site,
+          # so each run only fetches new Sentinel-1 passes.
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: python -m pipeline.build
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

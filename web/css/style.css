@@ -13,6 +13,7 @@
   --st-open: #2c5a88;
   --st-nodata: #cfd4da;
   --st-unsupported: #ece7f3;
+  --st-radar-ice: #4a74a8;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -185,6 +186,7 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .chip.partly { background: var(--st-partly); }
 .chip.open { background: var(--st-open); color: #fff; }
 .chip.nodata { background: var(--st-nodata); color: var(--text); }
+.chip.signal { background: var(--st-radar-ice); color: #fff; }
 .chip.unsupported { background: var(--st-unsupported); color: var(--text); }
 .chip.loading { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
 
@@ -204,6 +206,9 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .timeline span.partly { background: var(--st-partly); }
 .timeline span.open { background: var(--st-open); }
 .timeline span.nodata { background: repeating-linear-gradient(45deg, var(--st-nodata) 0 3px, transparent 3px 5px); }
+.timeline.radar span.signal { background: var(--st-radar-ice); }
+.timeline.radar span.pass { background: var(--st-nodata); }
+.timeline.radar span.none { background: transparent; }
 .timeline span.pending { background: transparent; outline: 1px dashed var(--border); outline-offset: -1px; }
 .timeline-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.72rem; margin-top: 0.2rem; }
 

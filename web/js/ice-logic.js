@@ -257,6 +257,30 @@ export function describeSatellite(timeline, today, realToday = null) {
   return `Partly frozen, about ${Math.round(view.iceShare * 100)}% ice (satellite, ${age}).`;
 }
 
+/**
+ * Radar (Sentinel-1) summary up to `asOf`. passes: [{date, orbit, signal, ...}]
+ * from the pipeline. Radar can confirm ice but never open water, so a pass
+ * without a signal reads "no clear ice signal".
+ */
+export function describeRadar(passes, asOf, realToday = null) {
+  // One entry per day: a day has an ice signal if any of its passes did.
+  const days = new Map();
+  for (const p of passes) {
+    if (p.date > asOf) continue;
+    const d = days.get(p.date);
+    if (!d || (p.signal && !d.signal)) days.set(p.date, p);
+  }
+  const upTo = [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const latest = upTo[0] ?? null;
+  const lastSignal = upTo.find((p) => p.signal) ?? null;
+  if (!latest) return { latest, lastSignal, lead: "No radar passes yet this season." };
+  const age = ageText(latest.date, asOf, realToday);
+  const lead = latest.signal
+    ? `Ice signal on ${formatShortDate(latest.date)} (radar, ${age}).`
+    : `No clear ice signal on ${formatShortDate(latest.date)} (radar, ${age}).`;
+  return { latest, lastSignal, lead };
+}
+
 function sortDesc(timeline) {
   return [...timeline].sort((a, b) => cmp(b.date, a.date));
 }

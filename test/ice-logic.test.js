@@ -18,7 +18,28 @@ import {
   seasonOf,
   timelineFromEntries,
   ageText,
+  describeRadar,
 } from "../web/js/ice-logic.js";
+
+test("describeRadar: latest pass up to as-of, never says open water", () => {
+  const passes = [
+    { date: "2026-02-01", datetime: "2026-02-01T04:41:00Z", signal: true },
+    { date: "2026-02-03", datetime: "2026-02-03T15:56:00Z", signal: false },
+    { date: "2026-02-09", datetime: "2026-02-09T04:41:00Z", signal: true },
+  ];
+  const r = describeRadar(passes, "2026-02-05", "2026-11-28");
+  assert.equal(r.latest.date, "2026-02-03");
+  assert.equal(r.lastSignal.date, "2026-02-01");
+  assert.equal(r.lead, "No clear ice signal on 3 Feb (radar, 2 days ago).");
+  assert.equal(describeRadar(passes, "2026-02-09", "2026-11-28").lead, "Ice signal on 9 Feb (radar, same day).");
+  assert.match(describeRadar([], "2026-02-09").lead, /No radar passes/);
+  // two passes on one day, only one with a signal: the day counts as a signal
+  const sameDay = [
+    { date: "2026-02-27", datetime: "2026-02-27T04:41:00Z", signal: true },
+    { date: "2026-02-27", datetime: "2026-02-27T15:56:00Z", signal: false },
+  ];
+  assert.equal(describeRadar(sameDay, "2026-03-01", "2026-11-28").lead, "Ice signal on 27 Feb (radar, 2 days ago).");
+});
 
 test("seasonOf matches the pipeline's season labels", () => {
   assert.equal(seasonOf("2026-11-28"), "2026-27");

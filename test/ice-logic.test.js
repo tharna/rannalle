@@ -1,0 +1,141 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  classifyPixel,
+  countLakeClasses,
+  dayStatus,
+  latestView,
+  continuousIceSince,
+  freezingDegreeDays,
+  stefanRange,
+  parseDms,
+  haversineKm,
+  addDays,
+  daysBetween,
+  dateRangeBack,
+  seasonStart,
+  describeSatellite,
+} from "../web/js/ice-logic.js";
+
+test("classifyPixel maps the SYKE palette", () => {
+  assert.equal(classifyPixel(57, 184, 163, 255), "ice");
+  assert.equal(classifyPixel(171, 217, 233, 255), "ice");
+  assert.equal(classifyPixel(69, 117, 180, 255), "open");
+  assert.equal(classifyPixel(254, 224, 144, 255), "cloud");
+  assert.equal(classifyPixel(0, 0, 0, 0), "missing");
+  assert.equal(classifyPixel(255, 0, 0, 255), "missing");
+});
+
+test("countLakeClasses reads only the lake's runs", () => {
+  const width = 3;
+  const px = (rgb, a = 255) => [...rgb, a];
+  // row 0: ice, open, cloud; row 1: transparent, ice, (outside lake) open
+  const rgba = new Uint8ClampedArray([
+    ...px([171, 217, 233]), ...px([69, 117, 180]), ...px([254, 224, 144]),
+    ...px([0, 0, 0], 0), ...px([57, 184, 163]), ...px([69, 117, 180]),
+  ]);
+  const c = countLakeClasses(rgba, width, [[0, 0, 3], [1, 0, 2]]);
+  assert.deepEqual(c, { ice: 2, open: 1, cloud: 1, missing: 1, total: 5 });
+});
+
+test("dayStatus thresholds", () => {
+  assert.equal(dayStatus({ ice: 95, open: 5, cloud: 0, missing: 0, total: 100 }).status, "frozen");
+  assert.equal(dayStatus({ ice: 5, open: 95, cloud: 0, missing: 0, total: 100 }).status, "open");
+  const p = dayStatus({ ice: 50, open: 50, cloud: 0, missing: 0, total: 100 });
+  assert.equal(p.status, "partly");
+  assert.equal(p.iceShare, 0.5);
+  // mostly cloud: no status
+  assert.equal(dayStatus({ ice: 10, open: 0, cloud: 90, missing: 0, total: 100 }).status, "nodata");
+  // partly cloudy with "ice" only along the cloud edge: not trusted
+  assert.equal(dayStatus({ ice: 27, open: 0, cloud: 73, missing: 0, total: 100 }).status, "nodata");
+  assert.equal(dayStatus({ ice: 0, open: 55, cloud: 45, missing: 0, total: 100 }).status, "open");
+  // darkness: all transparent
+  assert.equal(dayStatus({ ice: 0, open: 0, cloud: 0, missing: 100, total: 100 }).status, "nodata");
+  // lake not in the product's mask
+  assert.equal(dayStatus({ ice: 0, open: 0, cloud: 0, missing: 0, total: 0 }).status, "unsupported");
+});
+
+const tl = (pairs) => pairs.map(([date, status]) => ({ date, status, iceShare: status === "partly" ? 0.4 : null }));
+
+test("latestView skips days without a view", () => {
+  const t = tl([["2026-01-03", "nodata"], ["2026-01-02", "frozen"], ["2026-01-01", "open"]]);
+  assert.equal(latestView(t).date, "2026-01-02");
+});
+
+test("continuousIceSince finds the start of the latest frozen run", () => {
+  const t = tl([
+    ["2026-01-10", "nodata"],
+    ["2026-01-09", "frozen"],
+    ["2026-01-07", "frozen"],
+    ["2026-01-06", "nodata"],
+    ["2026-01-05", "frozen"],
+    ["2026-01-04", "partly"],
+    ["2026-01-02", "frozen"],
+  ]);
+  assert.deepEqual(continuousIceSince(t), { since: "2026-01-05", atLeast: false });
+  assert.deepEqual(continuousIceSince(tl([["2026-01-02", "frozen"], ["2026-01-01", "frozen"]])), {
+    since: "2026-01-01",
+    atLeast: true,
+  });
+  assert.equal(continuousIceSince(tl([["2026-01-02", "open"]])), null);
+});
+
+test("freezingDegreeDays starts where the cumulative sum peaks", () => {
+  const daily = [
+    { date: "2026-11-01", t: 3 },
+    { date: "2026-11-02", t: 2 },
+    { date: "2026-11-03", t: -1 },
+    { date: "2026-11-04", t: 1 }, // brief thaw: sum peaks again here (3+2-1+1=5)
+    { date: "2026-11-05", t: -4 },
+    { date: "2026-11-06", t: -6 },
+  ];
+  const r = freezingDegreeDays(daily);
+  // sum 5 is reached on 11-02 and again on 11-04; the later peak wins
+  assert.equal(r.start, "2026-11-04");
+  assert.equal(r.fdd, 10);
+  const fromSat = freezingDegreeDays(daily, "2026-11-05");
+  assert.equal(fromSat.fdd, 10);
+});
+
+test("freezingDegreeDays picks the latest peak", () => {
+  const daily = [
+    { date: "2026-11-01", t: 2 },
+    { date: "2026-11-02", t: -2 },
+    { date: "2026-11-03", t: 2 },
+    { date: "2026-11-04", t: -5 },
+  ];
+  const r = freezingDegreeDays(daily);
+  assert.equal(r.start, "2026-11-03");
+  assert.equal(r.fdd, 5);
+});
+
+test("stefanRange", () => {
+  assert.equal(stefanRange(10), null);
+  assert.deepEqual(stefanRange(100), { low: 14, high: 24 });
+});
+
+test("parseDms", () => {
+  assert.ok(Math.abs(parseDms("613034") - 61.50944) < 1e-4);
+  assert.ok(Number.isNaN(parseDms("")));
+});
+
+test("haversineKm Tampere-Hämeenlinna about 66 km", () => {
+  const d = haversineKm(61.4978, 23.761, 60.9959, 24.4643);
+  assert.ok(d > 60 && d < 70, String(d));
+});
+
+test("date helpers", () => {
+  assert.equal(addDays("2026-02-28", 1), "2026-03-01");
+  assert.equal(daysBetween("2026-11-01", "2026-11-28"), 27);
+  assert.deepEqual(dateRangeBack("2026-01-02", 3), ["2026-01-02", "2026-01-01", "2025-12-31"]);
+  assert.equal(seasonStart("2026-11-28"), "2026-09-01");
+  assert.equal(seasonStart("2027-03-01"), "2026-09-01");
+});
+
+test("describeSatellite uses honest wording", () => {
+  const today = "2026-11-28";
+  assert.match(describeSatellite(tl([["2026-11-27", "nodata"], ["2026-11-26", "nodata"]]), today), /No satellite view since at least 26 Nov 2026/);
+  assert.match(describeSatellite(tl([["2026-11-27", "nodata"], ["2026-11-26", "frozen"], ["2026-11-20", "open"]]), today), /Frozen since 26 Nov \(satellite, 2 days ago\)/);
+  assert.match(describeSatellite(tl([["2026-11-27", "unsupported"]]), today), /too small/);
+  assert.match(describeSatellite(tl([["2026-11-28", "partly"]]), today), /about 40% ice \(satellite, today\)/);
+});

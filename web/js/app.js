@@ -5,6 +5,7 @@ import {
   thicknessEstimate,
   freezeUpEstimate,
   lakeOverview,
+  recentReports,
   describeSatellite,
   describeRadar,
   dateRangeBack,
@@ -24,6 +25,7 @@ import { iceWmsTileUrl, loadSeasonIndex, loadLakeSeason } from "./sources.js";
 
 // How many days back the satellite timeline looks.
 const WINDOW_DAYS = 45;
+const REPORT_DAYS = 30;
 const JARVIWIKI_SEARCH = "https://www.jarviwiki.fi/index.php?search=";
 const JARVIWIKI_ICE_GUIDE = "https://www.jarviwiki.fi/wiki/J%C3%A4rviwiki:Ohje/N%C3%A4in_teet_havainnot/J%C3%A4%C3%A4tilanne";
 const DOCS = "https://github.com/tharna/rannalle/blob/main/docs/";
@@ -256,6 +258,8 @@ function facts(o, lake) {
         : t("sum.fact.modelNotYet", { pct: pct(o.model.progress) }),
     );
   }
+  const report = recentReports(allReports(lake), state.asOf, { days: REPORT_DAYS, limit: 1 })[0];
+  if (report) out.push(t("sum.fact.report", reportParams(report)));
   const first = (state.files.get(lake.id)?.current?.stations || [])[0];
   if (o.station) {
     const r = o.station.reading;
@@ -513,12 +517,38 @@ function estimateCard(lake, files) {
   );
 }
 
+function allReports(lake) {
+  const files = state.files.get(lake.id);
+  return [...(files?.previous?.reports || []), ...(files?.current?.reports || [])];
+}
+
+function reportParams(r) {
+  const text = (getLang() === "fi" ? r.text_fi : r.text_en) || r.text_fi || r.text_en || r.category;
+  const where = r.onLake ? t("community.thisLake") : t("community.km", { km: Math.round(r.distanceKm) });
+  return { text, lake: r.lake, where, date: formatShortDate(r.date), age: age(r.date) };
+}
+
 function communityCard(lake) {
+  const files = state.files.get(lake.id);
+  const src = files?.current?.sources?.reports;
+  const radius = src?.radiusKm ?? 30;
+  const list = state.loaded ? recentReports(allReports(lake), state.asOf, { days: REPORT_DAYS }) : [];
+  const items = list.length
+    ? `<ul class="reports">${list
+        .map((r) => {
+          const p = reportParams(r);
+          const label = esc(t("community.item", p));
+          return `<li${r.onLake ? ' class="on-lake"' : ""}>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${label}</a>` : label}</li>`;
+        })
+        .join("")}</ul>`
+    : `<p class="note">${esc(t("community.none", { km: radius, days: REPORT_DAYS }))}</p>`;
+  const failed = src?.error ? `<p class="error">${esc(t("community.failed", { msg: src.error }))}</p>` : "";
   return card(
     t("community.title"),
-    `${notes([t("community.note")])}
+    `${notes([t("community.note", { km: radius, days: REPORT_DAYS })])}${failed}${items}
     <a class="btn" href="${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
-    <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>`,
+    <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>
+    <p class="src">${esc(t("community.src"))}</p>`,
   );
 }
 

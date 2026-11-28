@@ -23,6 +23,7 @@ import {
   thicknessEstimate,
   freezeUpEstimate,
   lakeOverview,
+  recentReports,
 } from "../web/js/ice-logic.js";
 
 test("describeRadar: latest pass up to as-of, never says open water", () => {
@@ -291,4 +292,16 @@ test("i18n: Finnish dates and ages", async () => {
   } finally {
     setLang("en");
   }
+});
+
+test("recentReports: residents only, last 30 days, own lake first", () => {
+  const r = (date, onLake, observer = "public") => ({ date, onLake, observer });
+  const reports = [
+    r("2026-01-20", false),
+    r("2026-01-18", true),
+    r("2026-01-21", true, "official"),
+    r("2025-12-01", true),
+    r("2026-01-25", false), // after as-of
+  ];
+  assert.deepEqual(recentReports(reports, "2026-01-22").map((x) => x.date), ["2026-01-18", "2026-01-20"]);
 });

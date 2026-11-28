@@ -247,6 +247,9 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .summary .facts { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.86rem; }
 .summary .facts li { margin: 0.15rem 0; }
 .summary .never { margin: 0.5rem 0 0; font-size: 0.82rem; font-weight: 600; color: var(--warn-text); }
+.reports { margin: 0.3rem 0 0.4rem; padding-left: 1.1rem; font-size: 0.85rem; }
+.reports li { margin: 0.2rem 0; }
+.reports li.on-lake { font-weight: 600; }
 .safety ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
 .safety { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
 

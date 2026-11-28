@@ -36,7 +36,9 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
 - **Measured ice thickness** at the nearest SYKE station, with its date,
   distance and "near shore" label.
 - **Air-temperature estimate**: freezing degree-days from FMI turned into a
-  thickness range with Stefan's law. Always shown as a range, never as a fact.
+  thickness range with Stefan's law, counted from the SYKE observer's
+  freeze-over record when there is one. Always shown as a range, never as a
+  fact. Snow depth on land from FMI is shown next to it as context.
 - **Reports from residents** within 30 km from Järvi-meriwiki, own lake first,
   with links to read more and to file a report.
 - **Safety guidance** on every lake. The app never says ice is safe.
@@ -76,6 +78,7 @@ to today. `--season 2025-26` builds a whole past season. Output:
     readings (total, clear ice, slush, snow, "too weak to measure")
   - `weather`: daily mean air temperature from the nearest complete FMI station
   - `radar`: every Sentinel-1 pass with its ice signal (see `docs/week2-radar.md`)
+  - `snow`: daily snow depth on land from the nearest FMI station measuring it
   - `forecast`: FMI's point forecast as daily mean air temperatures, about
     9 days ahead (current season only)
   - `water`: daily surface water temperature from the nearest active SYKE
@@ -103,6 +106,9 @@ records why. Locally, set the same environment variables.
 The freeze-over model's parameters (`web/data/freezeup-model.json`) come from
 `validation/freezeup_calibration.py`; results, and the inputs tested and
 rejected (water temperature, lake area, wind), are in `docs/freezeup-model.md`.
+The thickness range's coefficients come from `validation/thickness_calibration.mjs`
+(three winters of SYKE station readings; snow depth was tested and did not
+help), see `docs/thickness-model.md`.
 `npm run validate` compares winter 2025–26 with the observer records and
 writes `docs/validation-2025-26.md`.
 

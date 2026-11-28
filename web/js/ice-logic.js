@@ -20,8 +20,10 @@ export const OPEN_ICE_SHARE = 0.1;
 
 // Stefan's law coefficients, cm per sqrt(°C·day). Snow-covered lake ice grows
 // slowly (low end); clear, snow-free ice fastest that is realistic on lakes.
-export const STEFAN_ALPHA_LOW = 1.4;
-export const STEFAN_ALPHA_HIGH = 2.4;
+// Fitted on SYKE station readings, winters 2023-24 to 2025-26 (82% of readings
+// inside the range, 6% below it): see docs/thickness-model.md.
+export const STEFAN_ALPHA_LOW = 1.1;
+export const STEFAN_ALPHA_HIGH = 2.3;
 // Below this many freezing degree-days the estimate is not shown.
 export const MIN_FDD_FOR_ESTIMATE = 15;
 
@@ -155,7 +157,24 @@ export const OPEN_VIEW_BLOCKS_ESTIMATE_DAYS = 3;
  * (from when the air started staying below 0 °C). Ice cannot be older than
  * the last open-water view or the satellite freeze-up.
  */
-export function thicknessEstimate(timeline, daily, asOf) {
+/**
+ * The freeze-over date SYKE observers recorded this season, up to asOf:
+ * the earliest "frozen" record on this lake, else at a site nearby, unless an
+ * "ice gone" record follows it. {date, site, onLake} or null.
+ */
+export function observedFreezeDate(observers, asOf) {
+  const season = seasonStart(asOf);
+  const inSeason = (observers || []).filter((o) => o.date >= season && o.date <= asOf);
+  const pick = (list) => {
+    const frozen = list.filter((o) => o.event === "frozen" || o.event === "frozen-permanent").sort((a, b) => cmp(a.date, b.date))[0];
+    if (!frozen) return null;
+    const gone = list.some((o) => o.site === frozen.site && o.event.startsWith("ice-gone") && o.date >= frozen.date);
+    return gone ? null : { date: frozen.date, site: frozen.site, onLake: !!frozen.onLake };
+  };
+  return pick(inSeason.filter((o) => o.onLake)) || pick(inSeason);
+}
+
+export function thicknessEstimate(timeline, daily, asOf, observers = []) {
   const view = latestView(timeline);
   if (view && view.status === "open" && daysBetween(view.date, asOf) <= OPEN_VIEW_BLOCKS_ESTIMATE_DAYS) {
     return { kind: "open", view };
@@ -163,9 +182,15 @@ export function thicknessEstimate(timeline, daily, asOf) {
   const run = continuousIceSince(timeline);
   const lastOpen = lastOpenBefore(timeline, addDays(asOf, 1));
   const air = freezingDegreeDays(daily);
+  const observed = observedFreezeDate(observers, asOf);
   let from = null;
   let basis = null;
-  if (run && !run.atLeast) {
+  let observer = null;
+  if (observed && !(lastOpen && lastOpen >= observed.date)) {
+    from = observed.date;
+    basis = observed.onLake ? "observer" : "observer-near";
+    observer = observed;
+  } else if (run && !run.atLeast) {
     from = run.since;
     basis = "satellite-ice";
   } else if (lastOpen && air && lastOpen > air.start) {
@@ -179,7 +204,7 @@ export function thicknessEstimate(timeline, daily, asOf) {
     from = fdd.start;
   }
   const range = stefanRange(fdd.fdd);
-  return { kind: range ? "range" : "early", range, fdd, basis, from };
+  return { kind: range ? "range" : "early", range, fdd, basis, from, observer };
 }
 
 /**

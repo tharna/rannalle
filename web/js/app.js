@@ -582,20 +582,28 @@ function estimateCard(lake, files) {
   const weather = files?.current?.weather;
   if (!weather) return card(title, `<p class="error">${esc(t("est.noTemps"))}${wSrc?.error ? ` (${esc(wSrc.error)})` : ""}</p>${src}`);
 
-  const est = thicknessEstimate(state.timelines.get(lake.id) || [], dailyTemps(files), state.asOf);
+  const est = thicknessEstimate(state.timelines.get(lake.id) || [], dailyTemps(files), state.asOf, files?.current?.observers || []);
   if (est.kind === "open") return card(title, `<p class="lead">${esc(t("est.open", { age: age(est.view.date) }))}</p>${src}`);
   if (est.kind === "none") return card(title, `<p class="error">${esc(t("est.noTemps"))}</p>${src}`);
   const { fdd, range } = est;
   const whyDate = est.basis === "last-open" ? addDays(est.from, -1) : est.from;
-  const why = t(`est.why.${est.basis}`, { date: formatShortDate(whyDate) });
+  const why = t(`est.why.${est.basis}`, { date: formatShortDate(whyDate), site: est.observer?.site });
   const station = t("est.station", { km: km(weather.distanceKm), date: formatShortDate(fdd?.lastDate || state.asOf) });
-  if (!range) return card(title, `<p class="lead">${esc(t("est.early", { fdd: Math.round(fdd?.fdd || 0), why }))}</p>${notes([station])}${src}`);
+  const sn = latestSnow(files?.current?.snow, state.asOf);
+  const snowNote = sn ? [t("est.snow", { cm: Math.round(sn.cm), km: km(files.current.snow.distanceKm), date: formatShortDate(sn.date) })] : [];
+  if (!range) return card(title, `<p class="lead">${esc(t("est.early", { fdd: Math.round(fdd?.fdd || 0), why }))}</p>${notes([station, ...snowNote])}${src}`);
   return card(
     title,
     `<p class="lead">${esc(t("est.range", { lo: range.low, hi: range.high, why }))}</p>
     <dl><dt>${esc(t("est.fdd"))}</dt><dd>${esc(t("est.fddValue", { n: Math.round(fdd.fdd) }))}</dd></dl>
-    ${notes([`${station} ${t("est.caveat")}`])}${src}`,
+    ${notes([`${station} ${t("est.caveat")}`, ...snowNote])}${src}`,
   );
+}
+
+/** Latest snow depth on land at most 3 days old on the as-of date. */
+function latestSnow(snow, asOf) {
+  const r = [...(snow?.daily || [])].reverse().find((d) => d.date <= asOf && Number.isFinite(d.cm));
+  return r && daysBetween(r.date, asOf) <= 3 ? r : null;
 }
 
 function allReports(lake) {

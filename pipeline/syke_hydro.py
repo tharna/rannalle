@@ -78,3 +78,47 @@ def readings(station_id: int, start: date, end: date) -> list[dict]:
         if key:
             entry[key] = True if key == "weak" else row["Arvo"]
     return sorted(by_date.values(), key=lambda r: r["date"], reverse=True)
+
+
+def active_water_temperature_sites() -> list[dict]:
+    """Active SYKE surface water temperature sites (Suure_Id 11)."""
+    rows = _odata(
+        "Paikka",
+        {"$filter": "Suure_Id eq 11 and Tila_Id eq 1", "$select": "Paikka_Id,Nimi,JarviNimi,KoordLat,KoordLong"},
+    )
+    out = []
+    for p in rows:
+        lat, lon = parse_dms(p.get("KoordLat")), parse_dms(p.get("KoordLong"))
+        if lat == lat and lon == lon:
+            out.append(
+                {
+                    "id": p["Paikka_Id"],
+                    "name": p["Nimi"].strip(),
+                    "lake": re.sub(r"\s*\(.*$", "", p.get("JarviNimi") or "").strip(),
+                    "lat": round(lat, 5),
+                    "lon": round(lon, 5),
+                }
+            )
+    return out
+
+
+def water_temperatures(site_id: int, start: date, end: date) -> list[dict]:
+    """Daily surface water temperature [{date, t}], oldest first."""
+    rows = _odata(
+        "LampoPintavesi",
+        {
+            "$filter": (
+                f"Paikka_Id eq {int(site_id)} and Aika ge datetime'{start.isoformat()}T00:00:00'"
+                f" and Aika le datetime'{end.isoformat()}T23:59:59'"
+            ),
+            "$orderby": "Aika asc",
+            "$select": "Aika,Arvo",
+        },
+    )
+    out = []
+    for r in rows:
+        try:
+            out.append({"date": r["Aika"][:10], "t": round(float(r["Arvo"]), 1)})
+        except (TypeError, ValueError):
+            continue
+    return out

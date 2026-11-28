@@ -216,6 +216,29 @@ export function freezeUpEstimate(daily, params) {
   return { date: null, progress: K > 0 ? Math.min(1, lost / K) : 1, lastDate: days.at(-1).date };
 }
 
+/**
+ * Freeze-over model run past the observations on a weather forecast.
+ * Only when the observations alone have not reached freeze-over.
+ * observed: [{date, t}] up to the as-of date; forecast: [{date, t}].
+ * Returns null, or {date (projected freeze-over) | null, progress, until}.
+ */
+export function freezeUpProjection(observed, forecast, params) {
+  const now = freezeUpEstimate(observed, params);
+  if (!now || now.date || !forecast?.length) return null;
+  const last = now.lastDate;
+  const ahead = forecast.filter((d) => d.date > last && Number.isFinite(d.t));
+  if (!ahead.length) return null;
+  const est = freezeUpEstimate([...observed, ...ahead], params);
+  return { date: est.date, progress: est.progress, until: ahead.at(-1).date };
+}
+
+/** The latest water temperature at most maxAgeDays old on the as-of date. */
+export function latestWaterTemp(water, asOf, maxAgeDays = 10) {
+  const r = [...(water?.daily || [])].reverse().find((d) => d.date <= asOf && Number.isFinite(d.t));
+  if (!r || daysBetween(r.date, asOf) > maxAgeDays) return null;
+  return { ...r, site: water.name, lake: water.lake, distanceKm: water.distanceKm };
+}
+
 /** Stefan's-law ice thickness range in cm, or null when too early. */
 export function stefanRange(fdd) {
   if (!Number.isFinite(fdd) || fdd < MIN_FDD_FOR_ESTIMATE) return null;

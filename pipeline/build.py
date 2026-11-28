@@ -23,6 +23,7 @@ from .common import date_range, season_bounds, season_of
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "web" / "data"
 SCHEMA = 1
+WATER_MAX_KM = 40  # show a water temperature site only if it is this close
 
 
 def now_iso() -> str:
@@ -68,6 +69,16 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
         jw_error = str(err)
         log(f"Järvi-meriwiki failed: {err}")
 
+    # Surface water temperature sites (SYKE), and whether the season is live
+    # (forecasts only make sense for the current season).
+    wt_fetched, wt_error, wt_sites = now_iso(), None, []
+    try:
+        wt_sites = syke_hydro.active_water_temperature_sites()
+    except Exception as err:
+        wt_error = str(err)
+        log(f"Water temperature sites failed: {err}")
+    live = end >= date.today() - timedelta(days=1)
+
     s1 = sentinel1.CdseClient()
     season_open = until < season_bounds(season)[1]
     pages = os.environ.get("PAGES_BASE_URL", "").rstrip("/")
@@ -97,6 +108,25 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
         except Exception as err:
             w_error = str(err)
             log(f"FMI for {lake['id']} failed: {err}")
+
+        # Nearest active water temperature site within WATER_MAX_KM.
+        water = None
+        near_wt = syke_hydro.nearest(wt_sites, lat, lon, 1) if wt_sites else []
+        if near_wt and near_wt[0]["distanceKm"] <= WATER_MAX_KM:
+            site = near_wt[0]
+            try:
+                water = {**site, "daily": syke_hydro.water_temperatures(site["id"], start, end)}
+            except Exception as err:
+                wt_error = str(err)
+                log(f"Water temperature for {lake['id']} failed: {err}")
+
+        forecast, f_error = None, None
+        if live:
+            try:
+                forecast = fmi.forecast_daily(lat, lon)
+            except Exception as err:
+                f_error = str(err)
+                log(f"Forecast for {lake['id']} failed: {err}")
 
         radar, r_error, r_fetched = None, None, now_iso()
         if not lake["runs"]:
@@ -153,6 +183,19 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                     "radiusKm": jarviwiki.RADIUS_KM,
                     **({"error": jw_error} if jw_error else {}),
                 },
+                "forecast": {
+                    "name": "FMI open data, edited point forecast of air temperature (daily means of hourly values)",
+                    "url": fmi.WFS,
+                    "licence": "CC BY 4.0",
+                    **({"error": f_error} if f_error else {}),
+                },
+                "water": {
+                    "name": "SYKE hydrology API, surface water temperature",
+                    "url": syke_hydro.ODATA,
+                    "fetched": wt_fetched,
+                    "maxDistanceKm": WATER_MAX_KM,
+                    **({"error": wt_error} if wt_error else {}),
+                },
                 "weather": {
                     "name": "FMI open data, daily mean air temperature (tday)",
                     "url": fmi.WFS,
@@ -164,6 +207,8 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             "satellite": sat.get(lake["id"], []),
             "stations": near,
             "weather": weather,
+            "forecast": forecast,
+            "water": water,
             "reports": [
                 {k: r[k] for k in ("date", "datetime", "site", "lake", "url", "category", "thicknessCm", "text_fi", "text_en", "observer", "distanceKm", "onLake")}
                 for r in jarviwiki.reports_near(jw_reports, lake)

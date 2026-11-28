@@ -1,4 +1,4 @@
-# Rannalle
+# Rannalle?
 
 Lake conditions PoC: one per-lake view that fuses satellite, station and
 weather data to answer "what is this lake like right now, and how sure are we?"
@@ -24,6 +24,8 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
   "ice signal" or "no clear ice signal", never "open water".
 - **Freeze-over estimate** from air temperatures, calibrated per lake on SYKE
   observer records since 1990 and shown as a likely date window.
+  Before freeze-over it is also run on FMI's 9-day forecast. The latest
+  water temperature nearby is shown while it is measured (until late autumn).
 - **Measured ice thickness** at the nearest SYKE station, with its date,
   distance and "near shore" label.
 - **Air-temperature estimate**: freezing degree-days from FMI turned into a
@@ -67,6 +69,10 @@ to today. `--season 2025-26` builds a whole past season. Output:
     readings (total, clear ice, slush, snow, "too weak to measure")
   - `weather`: daily mean air temperature from the nearest complete FMI station
   - `radar`: every Sentinel-1 pass with its ice signal (see `docs/week2-radar.md`)
+  - `forecast`: FMI's point forecast as daily mean air temperatures, about
+    9 days ahead (current season only)
+  - `water`: daily surface water temperature from the nearest active SYKE
+    site within 40 km
   - `reports`: Järvi-meriwiki ice reports within 30 km (date, site, lake,
     category, thickness, text in Finnish and English, resident or official
     observer, distance, whether it is on this lake)

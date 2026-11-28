@@ -6,6 +6,8 @@ import {
   freezeUpEstimate,
   lakeOverview,
   recentReports,
+  freezeUpProjection,
+  latestWaterTemp,
   describeSatellite,
   describeRadar,
   dateRangeBack,
@@ -195,6 +197,20 @@ function freezeFor(lake, files) {
   return est ? { est, params } : null;
 }
 
+/** Forecast run of the freeze-over model, only when viewing current conditions. */
+function projectionFor(lake, files) {
+  const params = state.freezeModel?.lakes?.[lake.id];
+  const fc = files?.current?.forecast;
+  if (!params || !fc?.daily?.length || state.asOf < addDays(fc.issued.slice(0, 10), -1)) return null;
+  return freezeUpProjection(dailyTemps(files), fc.daily, params);
+}
+
+function projectionText(p) {
+  return p.date
+    ? t("sum.fact.forecast", { date: formatShortDate(p.date) })
+    : t("sum.fact.forecastNot", { until: formatShortDate(p.until), pct: pct(p.progress) });
+}
+
 function overviewFor(lake) {
   const files = state.files.get(lake.id);
   return lakeOverview({
@@ -258,6 +274,11 @@ function facts(o, lake) {
         : t("sum.fact.modelNotYet", { pct: pct(o.model.progress) }),
     );
   }
+  const files = state.files.get(lake.id);
+  const proj = !o.model?.contradicted ? projectionFor(lake, files) : null;
+  if (proj) out.push(projectionText(proj));
+  const w = latestWaterTemp(files?.current?.water, state.asOf);
+  if (w) out.push(t("sum.fact.water", { t: w.t, date: formatShortDate(w.date), age: age(w.date), site: w.site, km: km(w.distanceKm) }));
   const report = recentReports(allReports(lake), state.asOf, { days: REPORT_DAYS, limit: 1 })[0];
   if (report) out.push(t("sum.fact.report", reportParams(report)));
   const first = (state.files.get(lake.id)?.current?.stations || [])[0];
@@ -457,8 +478,14 @@ function freezeCard(lake, files) {
     if (state.asOf < hi) n.unshift(t("freeze.mayNotYet"));
   } else {
     lead = t("freeze.notYet", { pct: pct(est.progress), date: formatShortDate(est.lastDate) });
+    const proj = projectionFor(lake, files);
+    if (proj) n.unshift(projectionText(proj));
   }
-  return card(title, `<p class="lead">${esc(lead)}</p>${notes(n)}${src}`);
+  const w = latestWaterTemp(files?.current?.water, state.asOf);
+  if (w) n.push(t("sum.fact.water", { t: w.t, date: formatShortDate(w.date), age: age(w.date), site: w.site, km: km(w.distanceKm) }));
+  const fc = files?.current?.forecast;
+  const fcSrc = fc?.issued && !est.date ? `<p class="src">${esc(t("freeze.forecastSrc", { date: fmtDateTime(fc.issued) }))}</p>` : "";
+  return card(title, `<p class="lead">${esc(lead)}</p>${notes(n)}${fcSrc}${src}`);
 }
 
 const SITE_NAMES = { 322: "Näsijärvi, Tampere", 321: "Palovesi, Murole", 306: "Längelmävesi, Kaivanto", 308: "Kukkia, Puutikkala" };

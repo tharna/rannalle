@@ -6,45 +6,60 @@ with VH ≥ 3 dB over the autumn baseline ≥ FRAC_MIN.
 
 Scores per threshold pair, averaged over lakes:
 
-- **Freeze-up error**: first signal from 1 Nov on, minus the observed frozen date
+- **Freeze-up error**: first signal of the season (as the app shows it), minus the observed frozen date
 - **False signals**: share of passes with a signal while the lake was observed open
   (before freeze-up − 3 days, after ice-gone + 3 days)
 - **Missed ice**: share of passes without a signal while the lake was observed
   frozen (freeze-up + 7 days to ice-gone − 7 days)
 
-## Per lake, current thresholds (CORR_MIN 0.45, FRAC_MIN 0.6)
+## Per lake: current thresholds (CORR_MIN 0.45, FRAC_MIN 0.6) → best
 
 | Lake | Reference | Observed frozen | Passes | First signal error (days) | False signals | Missed ice |
 | --- | --- | --- | --- | --- | --- | --- |
-| Näsijärvi | own observer site | 2025-12-31 | 170 | +22 | 0% | 29% |
-| Pyhäjärvi (Tampere) | proxy site | 2026-01-05 | 170 | +34 | 0% | 61% |
-| Vanajavesi | proxy site | 2025-12-23 | 137 | +23 | 0% | 37% |
-| Mallasvesi | proxy site | 2025-12-23 | 137 | +30 | 0% | 33% |
-| Iidesjärvi | — | — | 0 | no radar passes | — | — |
-| Saimaa (Lappeenranta) | own observer site | 2026-01-01 | 0 | no radar passes | — | — |
-| Puruvesi | — | — | 0 | no radar passes | — | — |
-| Päijänne (Vääksy) | own observer site | 2026-01-07 | 0 | no radar passes | — | — |
-| Kallavesi (Kuopio) | — | — | 0 | no radar passes | — | — |
-| Pielinen (Nurmes) | own observer site | 2025-12-14 | 0 | no radar passes | — | — |
+| Näsijärvi | own observer site | 2025-12-31 | 170 | +22 → +22 | 0% → 0% | 29% → 29% |
+| Pyhäjärvi (Tampere) | proxy site | 2026-01-05 | 170 | +34 → +34 | 0% → 0% | 61% → 61% |
+| Vanajavesi | proxy site | 2025-12-23 | 137 | +23 → +23 | 0% → 0% | 37% → 37% |
+| Mallasvesi | proxy site | 2025-12-23 | 137 | +30 → +30 | 0% → 0% | 33% → 33% |
+| Iidesjärvi | nearby site (Längelmävesi, Kaivanto, 20 km) | 2025-12-23 | 0 | no radar passes | — | — |
+| Saimaa (Lappeenranta) | own observer site | 2026-01-01 | 139 | +16 → +16 | 1% → 1% | 29% → 29% |
+| Puruvesi | — | — | 199 | no reference date | — | — |
+| Päijänne (Vääksy) | own observer site | 2026-01-07 | 207 | -9 → -9 | 1% → 1% | 22% → 22% |
+| Kallavesi (Kuopio) | — | — | 173 | no reference date | — | — |
+| Pielinen (Nurmes) | own observer site | 2025-12-14 | 137 | +29 → +29 | 0% → 0% | 27% → 27% |
 
 ## Threshold pairs, best first
 
-Sorted by: false signals ≤ 5%, every lake gets a signal, freeze-up error, missed ice.
+Sorted by: false signals ≤ 5%, no lake with a signal more than 10 days before
+observed freeze-up (an early claim of ice is the dangerous error), every lake
+gets a signal, freeze-up error, missed ice.
 
-| CORR_MIN | FRAC_MIN | Freeze-up MAE (days) | Within ±7 | Lakes with no signal | False signals | Missed ice |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0.40 | 0.40 | +6 | 3 of 4 | 0 | 0% | 27% |
-| 0.45 | 0.40 | +12 | 3 of 4 | 0 | 0% | 34% |
-| 0.50 | 0.40 | 13.8 | 3 of 4 | 0 | 0% | 39% |
-| 0.55 | 0.40 | 13.8 | 3 of 4 | 0 | 0% | 45% |
-| 0.40 | 0.50 | 14.5 | 1 of 4 | 0 | 0% | 30% |
-| 0.60 | 0.40 | 16.8 | 3 of 4 | 0 | 0% | 53% |
-| 0.40 | 0.60 | 19.5 | 0 of 4 | 0 | 0% | 33% |
-| 0.40 | 0.70 | 19.5 | 0 of 4 | 0 | 0% | 35% |
-| 0.40 | 0.80 | 19.5 | 0 of 4 | 0 | 0% | 37% |
-| 0.40 | off | 19.5 | 0 of 4 | 0 | 0% | 59% |
-| 0.45 | 0.50 | 22.2 | 1 of 4 | 0 | 0% | 37% |
-| 0.35 | 0.40 | 23.8 | 2 of 4 | 0 | 1% | 27% |
-| 0.45 (current) | 0.60 | 27.2 | 0 of 4 | 0 | 0% | 40% |
+| CORR_MIN | FRAC_MIN | VH twice | Earliest (days) | Freeze-up MAE (days) | Within ±7 | Lakes with no signal | False signals | Missed ice |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.45 (current) | 0.60 | no | -9 | 23.3 | 0 of 7 | 0 | 0% | 34% |
+| 0.45 | 0.70 | no | -9 | 23.3 | 0 of 7 | 0 | 0% | 38% |
+| 0.45 | 0.40 | yes | +15 | 24.1 | 0 of 7 | 0 | 0% | 36% |
+| 0.45 | 0.50 | yes | +15 | 24.1 | 0 of 7 | 0 | 0% | 40% |
+| 0.45 | 0.80 | no | +15 | 24.1 | 0 of 7 | 0 | 0% | 40% |
+| 0.45 | 0.60 | yes | +15 | 24.1 | 0 of 7 | 0 | 0% | 44% |
+| 0.45 | 0.70 | yes | +15 | 24.1 | 0 of 7 | 0 | 0% | 48% |
+| 0.45 | 0.80 | yes | +15 | 24.1 | 0 of 7 | 0 | 0% | 49% |
+| 0.45 | off | no | +15 | 24.1 | 0 of 7 | 0 | 0% | 58% |
+| 0.45 | off | yes | +15 | 24.1 | 0 of 7 | 0 | 0% | 58% |
+| 0.50 | 0.60 | no | -9 | 24.3 | 0 of 7 | 0 | 0% | 37% |
+| 0.50 | 0.70 | no | -9 | 24.3 | 0 of 7 | 0 | 0% | 41% |
+| 0.35 | 0.40 | no | -62 | 40.7 | 1 of 7 | 0 | 1% | 23% |
+| 0.30 | 0.40 | no | -115 | 54.3 | 1 of 7 | 0 | 3% | 22% |
 
-Best pair: CORR_MIN 0.40, FRAC_MIN 0.40.
+Best: CORR_MIN 0.45, FRAC_MIN 0.60, VH test on two passes in a row: no.
+
+## Conclusion (winter 2025–26)
+
+The current rule stays. Every looser setting that finds ice sooner on
+average also claims ice weeks too early on at least one lake: CORR_MIN 0.40
+flags Näsijärvi on 30 Oct (calm autumn water, two passes in a row), and
+FRAC_MIN 0.40 flags Saimaa on 13 Nov (one pass). Requiring the VH test on
+two passes in a row removes the Saimaa case but then adds nothing over the
+correlation test. Radar therefore confirms ice about 2–4 weeks after
+freeze-up on most lakes (Päijänne 9 days early) and misses roughly a third
+of the frozen-lake passes; it adds evidence in midwinter, not a freeze-up
+date. Puruvesi and Kallavesi have no observed freeze-up date for 2025–26.

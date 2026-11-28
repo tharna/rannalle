@@ -465,26 +465,73 @@ export function recentReports(reports, asOf, { days = 30, limit = 6 } = {}) {
 }
 
 /**
+ * Weights of the combined estimate, in log-odds per unit of evidence. Fitted
+ * by validation/estimate_calibration.mjs on winters 2023-24 to 2025-26
+ * against SYKE observer records (see docs/estimate-calibration.md). Set by
+ * hand: station readings of open water (too rare to fit), satellite ice views
+ * (always right, but nearly always seen together with other evidence, so the
+ * fit cannot weigh them alone) and observers (the reference itself).
+ */
+export const ESTIMATE_MODEL = {
+  intercept: -1.79,
+  weights: {
+    satelliteFreshIce: 5.5,
+    satelliteFreshOpen: -1.36,
+    satelliteOlderIce: 3,
+    satelliteOlderOpen: -1.03,
+    radarIce: 1.6,
+    stationSameIce: 4.74,
+    stationSameOpen: -0.5,
+    stationOtherIce: 2.4,
+    stationOtherOpen: -0.5,
+    reportIce: 0.98,
+    reportOpen: -0.39,
+    modelFrozen: 2.28,
+    modelNow: 0.72,
+    modelNotYet: -3.4,
+    observerFrozen: 6,
+    observerGone: -6,
+  },
+  thresholds: { veryLikely: 0.97, likely: 0.85, likelyOpen: 0.15, observedOpen: 0.03 },
+};
+
+/** Level for a probability of "frozen" and the evidence behind it. */
+export function estimateLevel(p, evidence, model = ESTIMATE_MODEL) {
+  const th = model.thresholds;
+  if (!evidence.length) return "unknown";
+  const direct = evidence.filter((e) => e.direct);
+  if (p >= th.veryLikely) return direct.length && direct.every((e) => e.weight > 0) ? "observed-frozen" : "very-likely-frozen";
+  if (p >= th.likely) return "likely-frozen";
+  if (p <= th.observedOpen && direct.length && direct.every((e) => e.weight < 0)) return "observed-open";
+  if (p <= th.likelyOpen) return "likely-open";
+  return "uncertain";
+}
+
+/**
  * Combined estimate: is the lake frozen over now? Every piece of evidence
- * counts for (+) or against (-) with a weight set by how direct and how
- * recent it is. Transparent on purpose: the app lists the evidence.
+ * counts for (+) or against (-); the weights (ESTIMATE_MODEL) are fitted on
+ * past winters and add up to a probability. Transparent on purpose: the app
+ * lists the evidence.
  *
  * input: {overview (from lakeOverview), observers: [{date, event, onLake}],
  *         reports: [{date, category, onLake, observer}], asOf}
- * Returns {level, score, evidence: [{source, weight, date, ...}]}.
+ * Returns {level, probability, score (log-odds), evidence: [{source, key,
+ * unit, weight, date, direct, ...}]}.
  * Levels: observed-frozen, very-likely-frozen, likely-frozen, uncertain,
  * likely-open, observed-open, unknown.
  */
-export function combinedEstimate({ overview, observers = [], reports = [], asOf, lakeName = "" }) {
+export function combinedEstimate({ overview, observers = [], reports = [], asOf, lakeName = "", model = ESTIMATE_MODEL }) {
   const ev = [];
+  const W = model.weights;
   const age = (d) => daysBetween(d, asOf);
-  const add = (source, weight, date, extra = {}) => ev.push({ source, weight, date, direct: Math.abs(weight) >= 3, ...extra });
+  const add = (source, key, unit, date, extra = {}, direct = false) =>
+    ev.push({ source, key, unit, weight: Math.round(W[key] * unit * 100) / 100, date, direct, ...extra });
 
   const v = overview.view;
   if (v && v.status !== "partly") {
-    const w = v.status === "frozen" ? 1 : -1;
-    if (age(v.date) <= OPTICAL_FRESH_DAYS) add("satellite", 3 * w, v.date, { status: v.status });
-    else if (age(v.date) <= 14) add("satellite", 1.5 * w, v.date, { status: v.status });
+    const ice = v.status === "frozen";
+    if (age(v.date) <= OPTICAL_FRESH_DAYS) add("satellite", ice ? "satelliteFreshIce" : "satelliteFreshOpen", 1, v.date, { status: v.status }, true);
+    else if (age(v.date) <= 14) add("satellite", ice ? "satelliteOlderIce" : "satelliteOlderOpen", 1, v.date, { status: v.status });
   }
 
   // Observers on this lake: the latest event this season decides.
@@ -492,18 +539,18 @@ export function combinedEstimate({ overview, observers = [], reports = [], asOf,
   const lastObs = obs.at(-1);
   if (lastObs) {
     const frozen = lastObs.event.startsWith("frozen");
-    add("observer", frozen ? 3 : -3, lastObs.date, { event: lastObs.event, site: lastObs.site });
+    add("observer", frozen ? "observerFrozen" : "observerGone", 1, lastObs.date, { event: lastObs.event, site: lastObs.site }, true);
   }
 
   const r = overview.radar?.latest;
-  if (r?.signal && age(r.date) <= RADAR_FRESH_DAYS) add("radar", 2, r.date);
+  if (r?.signal && age(r.date) <= RADAR_FRESH_DAYS) add("radar", "radarIce", 1, r.date);
 
   const st = overview.station;
   if (st && age(st.reading.date) <= 14) {
     const ice = st.reading.total > 0 || st.reading.weak;
-    // A station on another lake counts half.
-    const sameLake = st.lake && lakeName.toLowerCase().startsWith(st.lake.toLowerCase());
-    add("station", (ice ? 1 : -1) * (sameLake ? 1.5 : 0.75), st.reading.date, { reading: st.reading, name: st.name, sameLake });
+    const sameLake = !!st.lake && lakeName.toLowerCase().startsWith(st.lake.toLowerCase());
+    const key = `station${sameLake ? "Same" : "Other"}${ice ? "Ice" : "Open"}`;
+    add("station", key, 1, st.reading.date, { reading: st.reading, name: st.name, sameLake });
   }
 
   const iceWords = { "solid-ice": 1, "ice-cover-begins": 1, freezing: 0.5, "no-ice": -1, "ice-free": -1, "break-up": -0.5 };
@@ -519,26 +566,22 @@ export function combinedEstimate({ overview, observers = [], reports = [], asOf,
   [...latestPerLake.values()]
     .sort((a, b) => (a.onLake !== b.onLake ? (a.onLake ? -1 : 1) : a.date < b.date ? 1 : -1))
     .slice(0, 3)
-    .forEach((rep) => add("report", iceWords[rep.category] * (rep.onLake ? 1 : 0.5), rep.date, { category: rep.category, lake: rep.lake, onLake: rep.onLake }));
+    .forEach((rep) => {
+      const u = iceWords[rep.category] * (rep.onLake ? 1 : 0.5);
+      add("report", u > 0 ? "reportIce" : "reportOpen", Math.abs(u), rep.date, { category: rep.category, lake: rep.lake, onLake: rep.onLake });
+    });
 
   const m = overview.model;
   if (m && !m.contradicted) {
-    if (m.date) add("model", m.phase === "frozen" ? 1 : 0.5, m.date, { phase: m.phase });
-    else add("model", m.progress < 0.5 ? -1 : -0.5, asOf, { progress: m.progress });
+    if (m.date) add("model", m.phase === "frozen" ? "modelFrozen" : "modelNow", 1, m.date, { phase: m.phase });
+    else add("model", "modelNotYet", m.progress < 0.5 ? 1 : 0.5, asOf, { progress: m.progress });
   }
 
-  const score = Math.round(ev.reduce((s, e) => s + e.weight, 0) * 10) / 10;
-  const direct = ev.filter((e) => e.direct);
-  let level;
-  if (!ev.length) level = "unknown";
-  else if (direct.length && direct.every((e) => e.weight > 0) && score >= 3) level = "observed-frozen";
-  else if (direct.length && direct.every((e) => e.weight < 0) && score <= -3) level = "observed-open";
-  else if (score >= 3) level = "very-likely-frozen";
-  else if (score >= 1) level = "likely-frozen";
-  else if (score <= -1) level = "likely-open";
-  else level = "uncertain";
+  const logit = model.intercept + ev.reduce((s, e) => s + W[e.key] * e.unit, 0);
+  const probability = 1 / (1 + Math.exp(-logit));
+  const level = estimateLevel(probability, ev, model);
   ev.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight) || (a.date < b.date ? 1 : -1));
-  return { level, score, evidence: ev };
+  return { level, probability, score: Math.round(logit * 10) / 10, evidence: ev };
 }
 
 function sortDesc(timeline) {

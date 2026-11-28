@@ -6,7 +6,7 @@ records on the lake (Pyhäjärvi: Näsijärvi, Tampere). Days within 3 days of
 the observed freeze-over or ice-gone date are left out. The observer evidence
 is left out of the replay, because it is the reference here.
 
-Winters: 2025-26. Lake-days compared: 835.
+Winters: 2023-24, 2024-25, 2025-26. Lake-days compared: 2877.
 
 | Winter | Lake | Observed frozen | Observed ice gone | Site |
 | --- | --- | --- | --- | --- |
@@ -20,20 +20,40 @@ Winters: 2025-26. Lake-days compared: 835.
 | 2025-26 | Päijänne (Vääksy) | 2026-01-07 | 2026-04-07 | Päijänne, Vääksy |
 | 2025-26 | Kallavesi (Kuopio) | — | — | no observer record (not compared) |
 | 2025-26 | Pielinen (Nurmes) | 2025-12-14 | 2026-04-18 | Pielinen, Nurmes |
+| 2023-24 | Näsijärvi | 2023-11-26 | 2024-04-30 | Palovesi, Murole |
+| 2023-24 | Pyhäjärvi (Tampere) | 2023-12-04 | 2024-04-30 | Näsijärvi, Tampere |
+| 2023-24 | Vanajavesi | — | — | no observer record (not compared) |
+| 2023-24 | Mallasvesi | — | — | no observer record (not compared) |
+| 2023-24 | Iidesjärvi | — | — | no observer record (not compared) |
+| 2023-24 | Saimaa (Lappeenranta) | 2023-12-01 | 2024-04-15 | Saimaa, Lauritsala |
+| 2023-24 | Puruvesi | — | — | no observer record (not compared) |
+| 2023-24 | Päijänne (Vääksy) | 2023-11-18 | 2024-05-02 | Päijänne, Sysmä |
+| 2023-24 | Kallavesi (Kuopio) | 2023-11-26 | 2024-05-08 | Kallavesi, Kuopio |
+| 2023-24 | Pielinen (Nurmes) | 2023-11-17 | 2024-05-15 | Pielinen, Nurmes |
+| 2024-25 | Näsijärvi | 2024-12-16 | 2025-04-15 | Palovesi, Murole |
+| 2024-25 | Pyhäjärvi (Tampere) | 2025-01-04 | 2025-04-03 | Näsijärvi, Tampere |
+| 2024-25 | Vanajavesi | — | — | no observer record (not compared) |
+| 2024-25 | Mallasvesi | — | — | no observer record (not compared) |
+| 2024-25 | Iidesjärvi | — | — | no observer record (not compared) |
+| 2024-25 | Saimaa (Lappeenranta) | 2024-12-19 | 2025-04-06 | Saimaa, Lauritsala |
+| 2024-25 | Puruvesi | — | — | no observer record (not compared) |
+| 2024-25 | Päijänne (Vääksy) | 2024-12-07 | 2025-04-16 | Päijänne, Sysmä |
+| 2024-25 | Kallavesi (Kuopio) | 2024-12-17 | 2025-04-27 | Kallavesi, Kuopio |
+| 2024-25 | Pielinen (Nurmes) | 2024-12-05 | 2025-05-04 | Pielinen, Nurmes |
 
-## How often each level was right (current weights)
+## How often each level was right (the app's weights)
 
 | Level shown | Lake-days | Actually frozen | Actually open |
 | --- | --- | --- | --- |
-| observed-frozen | 130 | 100% | 0% |
-| very-likely-frozen | 207 | 98% | 2% |
-| likely-frozen | 97 | 96% | 4% |
-| uncertain | 85 | 27% | 73% |
-| likely-open | 253 | 2% | 98% |
-| observed-open | 63 | 0% | 100% |
+| observed-frozen | 450 | 100% | 0% |
+| very-likely-frozen | 1259 | 99% | 1% |
+| likely-frozen | 223 | 96% | 4% |
+| uncertain | 214 | 54% | 46% |
+| likely-open | 708 | 1% | 99% |
+| observed-open | 23 | 0% | 100% |
 
-Says frozen while the lake was open: 8 of 381 open lake-days.
-Says open while frozen: 5 of 454 frozen lake-days.
+Says frozen while the lake was open: 20 of 844 open lake-days.
+Says open while frozen: 6 of 2033 frozen lake-days.
 
 ## Each source on its own
 
@@ -41,39 +61,70 @@ When the source pointed one way, how often the lake really was that way:
 
 | Evidence | Lake-days | Right |
 | --- | --- | --- |
-| satelliteFreshIce | 130 | 100% |
-| satelliteFreshOpen | 106 | 75% |
-| satelliteOlderIce | 50 | 100% |
-| satelliteOlderOpen | 26 | 96% |
-| radarIce | 346 | 96% |
-| stationSameIce | 366 | 97% |
-| stationOtherIce | 114 | 73% |
-| reportIce | 100 | 69% |
-| reportOpen | 48 | 85% |
-| modelFrozen | 358 | 99% |
-| modelNow | 67 | 99% |
-| modelNotYet | 285 | 98% |
+| satelliteFreshOpen | 163 | 68% |
+| satelliteOlderOpen | 145 | 88% |
+| radarIce | 1109 | 97% |
+| stationSameIce | 1650 | 98% |
+| stationOtherIce | 391 | 82% |
+| reportIce | 411 | 67% |
+| reportOpen | 126 | 73% |
+| modelFrozen | 1714 | 98% |
+| modelNow | 235 | 89% |
+| modelNotYet | 712 | 89% |
 
 ## Fitted weights
 
+Logistic regression on the same evidence, fitted leaving one winter out and
+scored on that winter. *Too sure*: says ≥ 70% frozen on an open lake-day.
+*App levels* use the app's weights, which are fitted on all three winters, so
+they are in-sample; the held-out columns are the honest estimate.
 
-Weights fitted on all winters (log-odds per unit; the app's weights are on a
-similar scale, positive = frozen):
+| Left-out winter | App levels: Brier | App levels: right | App levels: too sure | Held-out fit: Brier | Held-out fit: right | Held-out fit: too sure |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2023-24 | 0.027 | 94% | 10 | 0.020 | 98% | 10 |
+| 2024-25 | 0.035 | 95% | 5 | 0.049 | 94% | 32 |
+| 2025-26 | 0.024 | 95% | 5 | 0.026 | 97% | 12 |
 
-| Evidence | Fitted | App now | Lake-days with it |
+Levels from the fitted probability (very likely ≥ 97%, likely ≥ 85%,
+likely open ≤ 15%), each winter scored with weights fitted on the other two:
+
+| Level shown | Lake-days | Actually frozen | Actually open |
 | --- | --- | --- | --- |
-| satelliteFreshIce | 0.77 | 3 | 130 |
-| satelliteFreshOpen | -1.24 | -3 | 106 |
-| satelliteOlderIce | 0.29 | 1.5 | 50 |
-| satelliteOlderOpen | -1.45 | -1.5 | 26 |
-| radarIce | 1.89 | 2 | 346 |
-| stationSameIce | 3.10 | 1.5 | 366 |
-| stationSameOpen | 0.00 | -1.5 | 0 |
-| stationOtherIce | 2.33 | 0.75 | 114 |
-| stationOtherOpen | 0.00 | -0.75 | 0 |
-| reportIce | 1.64 | 1 | 100 |
-| reportOpen | -1.67 | -1 | 48 |
-| modelFrozen | 2.79 | 1 | 358 |
-| modelNow | 3.03 | 0.5 | 67 |
-| modelNotYet | -4.60 | -1 | 285 |
-| (no evidence: intercept) | -1.89 | 0 | |
+| observed-frozen | 450 | 100% | 0% |
+| very-likely-frozen | 1284 | 99% | 1% |
+| likely-frozen | 163 | 88% | 12% |
+| uncertain | 245 | 66% | 34% |
+| likely-open | 728 | 2% | 98% |
+| observed-open | 7 | 0% | 100% |
+
+Says frozen while open: 36 of 844 open lake-days (app, in-sample: 20).
+Says open while frozen: 11 of 2033 frozen lake-days (app, in-sample: 6).
+Uncertain: 245 lake-days (app, in-sample: 214).
+
+Weights fitted on all winters (log-odds per unit, positive = frozen). *App* is
+what web/js/ice-logic.js uses now:
+
+| Evidence | Fitted | App | Lake-days with it |
+| --- | --- | --- | --- |
+| satelliteFreshIce | 5.5 (fixed) | 5.5 | 450 |
+| satelliteFreshOpen | -1.36 | -1.36 | 163 |
+| satelliteOlderIce | 3 (fixed) | 3 | 300 |
+| satelliteOlderOpen | -1.03 | -1.03 | 145 |
+| radarIce | 1.60 | 1.6 | 1109 |
+| stationSameIce | 4.74 | 4.74 | 1650 |
+| stationSameOpen | -0.5 (fixed) | -0.5 | 12 |
+| stationOtherIce | 2.40 | 2.4 | 391 |
+| stationOtherOpen | -0.5 (fixed) | -0.5 | 11 |
+| reportIce | 0.98 | 0.98 | 411 |
+| reportOpen | -0.39 | -0.39 | 126 |
+| modelFrozen | 2.28 | 2.28 | 1714 |
+| modelNow | 0.72 | 0.72 | 235 |
+| modelNotYet | -3.40 | -3.4 | 712 |
+| (no evidence: intercept) | -1.79 | -1.79 | |
+
+## Before the fitted weights (hand-set, until Nov 2026)
+
+Same replay with the earlier hand-set weights and score thresholds: says frozen
+while open on 71 of 844 open lake-days, says open while frozen on 18 of 2033
+frozen lake-days. With fitted weights, scored on winters left out of the fit:
+36 and 11.

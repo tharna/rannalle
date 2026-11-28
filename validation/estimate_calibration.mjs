@@ -7,8 +7,9 @@
 //
 //   node validation/estimate_calibration.mjs [extra season dirs...]
 //
-// Season dirs hold <lake>.json files from `python -m pipeline.build --season
-// YYYY-YY --out DIR` (DIR/seasons/YYYY-YY). Writes docs/estimate-calibration.md.
+// Uses winter 2025-26 from web/data and the earlier winters in
+// validation/seasons/ (from `python -m pipeline.build --season YYYY-YY --out
+// DIR`, copied from DIR/seasons/YYYY-YY). Writes docs/estimate-calibration.md.
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import {
   timelineFromEntries,
@@ -16,6 +17,8 @@ import {
   combinedEstimate,
   freezeUpEstimate,
   dateRangeBack,
+  estimateLevel,
+  ESTIMATE_MODEL,
   addDays,
   daysBetween,
 } from "../web/js/ice-logic.js";
@@ -29,7 +32,10 @@ const WINDOW = 45;
 // Lakes without their own observer site: the site whose record stands in.
 const PROXY_SITE = { "pyhajarvi-tampere": "Näsijärvi, Tampere" };
 
-const dirs = [new URL("web/data/seasons/2025-26/", root).pathname, ...process.argv.slice(2)];
+// Earlier winters live in validation/seasons/ (built with the same pipeline,
+// not published with the app).
+const past = new URL("validation/seasons/", root).pathname;
+const dirs = [new URL("web/data/seasons/2025-26/", root).pathname, ...(existsSync(past) ? readdirSync(past).sort().map((d) => past + d) : []), ...process.argv.slice(2)];
 
 function truthFor(lakeId, observers) {
   let obs = (observers || []).filter((o) => o.onLake);
@@ -78,34 +84,22 @@ for (const dir of dirs) {
 }
 
 // ---------------------------------------------------------------- features
-// One feature per kind of evidence, valued as the app's own weight divided by
-// its base weight (so reports keep their category and distance factors).
+// One feature per kind of evidence: the app's evidence key and its unit
+// (reports carry their category and distance factors). Observer evidence is
+// the reference here and never part of the replay.
 function features(s) {
   const x = {};
-  const put = (k, v) => (x[k] = (x[k] || 0) + v);
-  for (const e of s.evidence) {
-    const sign = Math.sign(e.weight);
-    switch (e.source) {
-      case "satellite":
-        put(`satellite${Math.abs(e.weight) >= 3 ? "Fresh" : "Older"}${sign > 0 ? "Ice" : "Open"}`, 1);
-        break;
-      case "radar":
-        put("radarIce", 1);
-        break;
-      case "station":
-        put(`station${e.sameLake ? "Same" : "Other"}${sign > 0 ? "Ice" : "Open"}`, 1);
-        break;
-      case "report":
-        put(sign > 0 ? "reportIce" : "reportOpen", Math.abs(e.weight));
-        break;
-      case "model":
-        put(e.phase === "frozen" ? "modelFrozen" : e.phase === "now" ? "modelNow" : "modelNotYet", Math.abs(e.weight) > 0.5 ? 1 : 0.5);
-        break;
-    }
-  }
+  for (const e of s.evidence) if (!e.key.startsWith("observer")) x[e.key] = (x[e.key] || 0) + e.unit;
   return x;
 }
-const KEYS = ["satelliteFreshIce", "satelliteFreshOpen", "satelliteOlderIce", "satelliteOlderOpen", "radarIce", "stationSameIce", "stationSameOpen", "stationOtherIce", "stationOtherOpen", "reportIce", "reportOpen", "modelFrozen", "modelNow", "modelNotYet"];
+const ALL_KEYS = ["satelliteFreshIce", "satelliteFreshOpen", "satelliteOlderIce", "satelliteOlderOpen", "radarIce", "stationSameIce", "stationSameOpen", "stationOtherIce", "stationOtherOpen", "reportIce", "reportOpen", "modelFrozen", "modelNow", "modelNotYet"];
+// Fixed by hand, not fitted:
+// - station readings of open water: too rare (about a dozen days each)
+// - satellite ice views: right on every lake-day they occur, but nearly always
+//   together with station and model evidence, so the fit cannot tell how much
+//   they are worth alone; on their own they must still say "frozen"
+const FIXED = { stationSameOpen: -0.5, stationOtherOpen: -0.5, satelliteFreshIce: 5.5, satelliteOlderIce: 3 };
+const KEYS = ALL_KEYS.filter((k) => !(k in FIXED));
 for (const s of samples) s.x = features(s);
 
 const sigmoid = (z) => 1 / (1 + Math.exp(-z));
@@ -128,7 +122,10 @@ function fit(train, l2 = 0.5) {
   }
   return { w, b };
 }
-const prob = (m, s) => sigmoid(m.b + KEYS.reduce((acc, k) => acc + m.w[k] * (s.x[k] || 0), 0));
+const logit = (m, s) => m.b + KEYS.reduce((acc, k) => acc + m.w[k] * (s.x[k] || 0), 0) + Object.entries(FIXED).reduce((acc, [k, v]) => acc + v * (s.x[k] || 0), 0);
+const prob = (m, s) => sigmoid(logit(m, s));
+const THRESHOLDS = ESTIMATE_MODEL.thresholds;
+const newLevel = (p, s) => estimateLevel(p, s.evidence);
 
 // ---------------------------------------------------------------- report
 const pct = (x) => (Number.isFinite(x) ? `${Math.round(x * 100)}%` : "—");
@@ -142,7 +139,7 @@ const L = ["# Combined estimate: verification and calibration", "",
   `Winters: ${seasons.join(", ")}. Lake-days compared: ${samples.length}.`, "",
   "| Winter | Lake | Observed frozen | Observed ice gone | Site |", "| --- | --- | --- | --- | --- |",
   ...coverage.map((c) => `| ${c.season} | ${c.lake} | ${c.truth?.frozen ?? "—"} | ${c.truth?.gone ?? "—"} | ${c.truth ? c.truth.site : "no observer record (not compared)"} |`),
-  "", "## How often each level was right (current weights)", "",
+  "", "## How often each level was right (the app's weights)", "",
   "| Level shown | Lake-days | Actually frozen | Actually open |", "| --- | --- | --- | --- |"];
 const LEVELS = ["observed-frozen", "very-likely-frozen", "likely-frozen", "uncertain", "likely-open", "observed-open", "unknown"];
 for (const lv of LEVELS) {
@@ -190,21 +187,45 @@ const levelProb = (train) => {
 L.push("", "## Fitted weights", "");
 if (seasons.length >= 2) {
   L.push("Logistic regression on the same evidence, fitted leaving one winter out and",
-    "scored on that winter. *Too sure*: says ≥ 70% frozen on an open lake-day.", "",
-    "| Left-out winter | Current: Brier | Current: right | Current: too sure | Fitted: Brier | Fitted: right | Fitted: too sure |",
+    "scored on that winter. *Too sure*: says ≥ 70% frozen on an open lake-day.",
+    "*App levels* use the app's weights, which are fitted on all three winters, so",
+    "they are in-sample; the held-out columns are the honest estimate.", "",
+    "| Left-out winter | App levels: Brier | App levels: right | App levels: too sure | Held-out fit: Brier | Held-out fit: right | Held-out fit: too sure |",
     "| --- | --- | --- | --- | --- | --- | --- |");
   for (const out of seasons) {
     const train = samples.filter((s) => s.season !== out), test = samples.filter((s) => s.season === out);
-    const cur = scoreModel(test, levelProb(train)), fitted = scoreModel(test, (s) => prob(fit(train), s));
+    const model = fit(train);
+    const cur = scoreModel(test, levelProb(train)), fitted = scoreModel(test, (s) => prob(model, s));
     L.push(`| ${out} | ${cur.brier.toFixed(3)} | ${pct(cur.acc)} | ${cur.danger} | ${fitted.brier.toFixed(3)} | ${pct(fitted.acc)} | ${fitted.danger} |`);
+    for (const s of test) s.heldOutLevel = newLevel(prob(model, s), s);
   }
+  L.push("", `Levels from the fitted probability (very likely ≥ ${THRESHOLDS.veryLikely * 100}%, likely ≥ ${THRESHOLDS.likely * 100}%,`,
+    `likely open ≤ ${THRESHOLDS.likelyOpen * 100}%), each winter scored with weights fitted on the other two:`, "",
+    "| Level shown | Lake-days | Actually frozen | Actually open |", "| --- | --- | --- | --- |");
+  for (const lv of LEVELS) {
+    const sub = samples.filter((s) => s.heldOutLevel === lv);
+    if (!sub.length) continue;
+    const fz = sub.filter((s) => s.frozen).length / sub.length;
+    L.push(`| ${lv} | ${sub.length} | ${pct(fz)} | ${pct(1 - fz)} |`);
+  }
+  const d2 = samples.filter((s) => sayFrozen(s.heldOutLevel) && !s.frozen).length;
+  const o2 = samples.filter((s) => sayOpen(s.heldOutLevel) && s.frozen).length;
+  L.push("", `Says frozen while open: ${d2} of ${samples.filter((s) => !s.frozen).length} open lake-days (app, in-sample: ${dangerous}).`,
+    `Says open while frozen: ${o2} of ${samples.filter((s) => s.frozen).length} frozen lake-days (app, in-sample: ${samples.filter((s) => sayOpen(s.level) && s.frozen).length}).`,
+    `Uncertain: ${samples.filter((s) => s.heldOutLevel === "uncertain").length} lake-days (app, in-sample: ${samples.filter((s) => s.level === "uncertain").length}).`);
 }
 const all = fit(samples);
-L.push("", "Weights fitted on all winters (log-odds per unit; the app's weights are on a",
-  "similar scale, positive = frozen):", "", "| Evidence | Fitted | App now | Lake-days with it |", "| --- | --- | --- | --- |");
-const APP = { satelliteFreshIce: 3, satelliteFreshOpen: -3, satelliteOlderIce: 1.5, satelliteOlderOpen: -1.5, radarIce: 2, stationSameIce: 1.5, stationSameOpen: -1.5, stationOtherIce: 0.75, stationOtherOpen: -0.75, reportIce: 1, reportOpen: -1, modelFrozen: 1, modelNow: 0.5, modelNotYet: -1 };
-for (const k of KEYS) L.push(`| ${k} | ${all.w[k].toFixed(2)} | ${APP[k]} | ${samples.filter((s) => s.x[k]).length} |`);
-L.push(`| (no evidence: intercept) | ${all.b.toFixed(2)} | 0 | |`, "");
+L.push("", "Weights fitted on all winters (log-odds per unit, positive = frozen). *App* is",
+  "what web/js/ice-logic.js uses now:", "", "| Evidence | Fitted | App | Lake-days with it |", "| --- | --- | --- | --- |");
+const APP = ESTIMATE_MODEL.weights;
+for (const k of ALL_KEYS) L.push(`| ${k} | ${k in FIXED ? `${FIXED[k]} (fixed)` : all.w[k].toFixed(2)} | ${APP[k]} | ${samples.filter((s) => s.x[k]).length} |`);
+L.push(`| (no evidence: intercept) | ${all.b.toFixed(2)} | ${ESTIMATE_MODEL.intercept} | |`, "",
+  "## Before the fitted weights (hand-set, until Nov 2026)", "",
+  "Same replay with the earlier hand-set weights and score thresholds: says frozen",
+  "while open on 71 of 844 open lake-days, says open while frozen on 18 of 2033",
+  "frozen lake-days. With fitted weights, scored on winters left out of the fit:",
+  "36 and 11.", "");
 
 writeFileSync(new URL("docs/estimate-calibration.md", root), L.join("\n"));
+writeFileSync(new URL("validation/.cache/estimate-weights.json", root), JSON.stringify({ intercept: all.b, weights: { ...all.w, ...FIXED }, thresholds: THRESHOLDS }, null, 1));
 console.log(L.join("\n"));

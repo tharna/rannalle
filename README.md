@@ -18,8 +18,10 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
   (observed frozen, very likely / likely frozen, uncertain, likely open,
   observed open), weighing every recent source by age and distance: satellite,
   SYKE observers on the lake, radar, ice stations, resident reports and the
-  freeze-over model. The evidence for ice and for open water is listed under
-  it, and all latest facts sit behind "All latest data".
+  freeze-over model. The weights are fitted on three winters of SYKE observer
+  records (`validation/estimate_calibration.mjs`, `docs/estimate-calibration.md`).
+  The evidence for ice and for open water is listed under it, and all latest
+  facts sit behind "All latest data".
 
 - **Satellite ice status** (open / partly frozen / frozen / no satellite view)
   from SYKE's daily VIIRS lake ice layer, with ice share, cloud share and data

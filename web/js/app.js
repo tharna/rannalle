@@ -1,9 +1,10 @@
 import {
   ICE_CLASSES,
-  STATUS_TEXT,
+  statusText,
   latestView,
   thicknessEstimate,
   freezeUpEstimate,
+  lakeOverview,
   describeSatellite,
   describeRadar,
   dateRangeBack,
@@ -18,12 +19,14 @@ import {
   STEFAN_ALPHA_LOW,
   STEFAN_ALPHA_HIGH,
 } from "./ice-logic.js";
+import { t, tOr, setLang, getLang, LANGS, fmtDateTime } from "./i18n.js";
 import { iceWmsTileUrl, loadSeasonIndex, loadLakeSeason } from "./sources.js";
 
 // How many days back the satellite timeline looks.
 const WINDOW_DAYS = 45;
 const JARVIWIKI_SEARCH = "https://www.jarviwiki.fi/index.php?search=";
 const JARVIWIKI_ICE_GUIDE = "https://www.jarviwiki.fi/wiki/J%C3%A4rviwiki:Ohje/N%C3%A4in_teet_havainnot/J%C3%A4%C3%A4tilanne";
+const DOCS = "https://github.com/tharna/rannalle/blob/main/docs/";
 
 const todayLocal = () => {
   const d = new Date();
@@ -40,6 +43,7 @@ const state = {
   lakes: [],
   files: new Map(), // lakeId -> {current, previous} season files (or null)
   timelines: new Map(), // lakeId -> [{date, status, ...}] newest first
+  freezeModel: null,
   loaded: false,
   selected: params.get("lake"),
   mapDate: null,
@@ -48,17 +52,51 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const pct = (x) => Math.round(x * 100);
+const km = (x) => Math.round(x);
+
+// ---------------------------------------------------------------- language
+
+function chooseLanguage() {
+  let lang = params.get("lang");
+  if (!LANGS.includes(lang)) {
+    try {
+      lang = localStorage.getItem("rannalle.lang");
+    } catch {
+      lang = null;
+    }
+  }
+  setLang(LANGS.includes(lang) ? lang : "fi");
+  try {
+    localStorage.setItem("rannalle.lang", getLang());
+  } catch {
+    /* private mode: fine */
+  }
+  document.documentElement.lang = getLang();
+  document.title = t("app.title");
+  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+  const sw = $("#lang-switch");
+  sw.textContent = t("app.lang");
+  sw.lang = getLang() === "fi" ? "en" : "fi";
+  sw.addEventListener("click", () => {
+    const p = new URLSearchParams(location.search);
+    p.set("lang", getLang() === "fi" ? "en" : "fi");
+    location.search = p.toString();
+  });
+}
 
 // ---------------------------------------------------------------- boot
 
+chooseLanguage();
 init().catch((err) => {
   console.error(err);
-  $("#scan-status").innerHTML = `<span class="error">Could not load lake data: ${esc(err.message)}</span>`;
+  $("#scan-status").innerHTML = `<span class="error">${esc(t("app.loadFailed", { msg: err.message }))}</span>`;
 });
 
 async function init() {
   $("#legend-items").innerHTML = ICE_CLASSES.map(
-    (c) => `<li><span class="swatch" style="background:rgb(${c.rgb.join(",")})"></span>${esc(c.label)}</li>`,
+    (c) => `<li><span class="swatch" style="background:rgb(${c.rgb.join(",")})"></span>${esc(t(c.labelKey))}</li>`,
   ).join("");
 
   const [masks, index, freezeModel] = await Promise.all([
@@ -129,45 +167,121 @@ function renderAll() {
 function renderScanStatus() {
   const season = state.seasons.find((s) => s.season === seasonOf(state.asOf || today));
   if (!state.loaded) {
-    $("#scan-status").textContent = "Loading lake data…";
+    $("#scan-status").textContent = t("app.loading");
     return;
   }
   if (!season) {
-    $("#scan-status").textContent = `No data for ${formatDate(state.asOf)}.`;
+    $("#scan-status").textContent = t("app.noData", { date: formatDate(state.asOf) });
     return;
   }
-  const updated = new Date(season.generated);
-  const updatedText = updated.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const span = `${formatShortDate(state.dates.at(-1))} – ${formatShortDate(state.dates[0])}`;
-  $("#scan-status").textContent = `Satellite days ${span}. Data updated ${updatedText}, covers up to ${formatDate(season.end)}.`;
+  $("#scan-status").textContent = t("app.dataStatus", {
+    span: `${formatShortDate(state.dates.at(-1))} – ${formatShortDate(state.dates[0])}`,
+    updated: fmtDateTime(season.generated),
+    end: formatDate(season.end),
+  });
+}
+
+// ---------------------------------------------------------------- per-lake data
+
+const radarPasses = (files) => [...(files?.previous?.radar || []), ...(files?.current?.radar || [])];
+const dailyTemps = (files) => (files?.current?.weather?.daily || []).filter((d) => d.date <= state.asOf);
+
+function freezeFor(lake, files) {
+  const params = state.freezeModel?.lakes?.[lake.id];
+  if (!params) return null;
+  const est = freezeUpEstimate(dailyTemps(files), params);
+  return est ? { est, params } : null;
+}
+
+function overviewFor(lake) {
+  const files = state.files.get(lake.id);
+  return lakeOverview({
+    timeline: state.timelines.get(lake.id) || [],
+    radarPasses: radarPasses(files),
+    supported: lake.runs.length > 0,
+    freeze: freezeFor(lake, files),
+    stations: files?.current?.stations || [],
+    asOf: state.asOf,
+    realToday: today,
+  });
+}
+
+const age = (date) => ageText(date, state.asOf, today);
+
+/** Headline sentence for an overview. */
+function headline(o) {
+  switch (o.basis) {
+    case "satellite":
+      if (o.status === "partly") return t("sum.satellite.partly", { pct: pct(o.view.iceShare), age: age(o.view.date) });
+      return t(`sum.satellite.${o.status}`, { age: age(o.view.date) });
+    case "radar":
+      return t("sum.radar", { age: age(o.radar.latest.date) });
+    case "model":
+      if (!o.model.date) return t("sum.model.notYet", { pct: pct(o.model.progress) });
+      return t(o.model.phase === "now" ? "sum.model.now" : "sum.model.frozen", { date: formatShortDate(o.model.date) });
+    default:
+      return o.status === "unsupported" ? t("sum.unsupported") : t("sum.unknown");
+  }
+}
+
+function stationValue(r) {
+  if (r.weak && !(r.total > 0)) return t("station.weakShort");
+  if (r.total === 0) return t("station.noIceShort");
+  return `${r.total} cm`;
+}
+
+/** One line per source, newest information first within each. */
+function facts(o, lake) {
+  const out = [];
+  if (lake.runs.length) {
+    out.push(
+      o.view
+        ? t("sum.fact.satellite", { status: statusText(o.view.status), date: formatShortDate(o.view.date), age: age(o.view.date) })
+        : t("sum.fact.satelliteNone", { date: formatShortDate(state.dates.at(-1)) }),
+    );
+    if (o.radar.latest) {
+      out.push(
+        t("sum.fact.radar", {
+          what: t(o.radar.latest.signal ? "radar.cell.signal" : "radar.cell.none"),
+          date: formatShortDate(o.radar.latest.date),
+          age: age(o.radar.latest.date),
+        }),
+      );
+    }
+  }
+  if (o.model && !o.model.contradicted) {
+    out.push(
+      o.model.date
+        ? t("sum.fact.model", { date: formatShortDate(o.model.date), lo: formatShortDate(o.model.window[0]), hi: formatShortDate(o.model.window[1]) })
+        : t("sum.fact.modelNotYet", { pct: pct(o.model.progress) }),
+    );
+  }
+  const first = (state.files.get(lake.id)?.current?.stations || [])[0];
+  if (o.station) {
+    const r = o.station.reading;
+    out.push(t("sum.fact.station", { value: stationValue(r), date: formatShortDate(r.date), age: age(r.date), name: o.station.name, km: km(o.station.distanceKm) }));
+  } else if (first) {
+    out.push(t("sum.fact.stationNone", { name: first.name }));
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- lake list
 
-function lakeSummary(lake) {
-  if (!lake.runs.length) return { status: "unsupported", text: "Too small for the satellite product" };
-  if (!state.loaded) return { status: "loading", text: "Loading…" };
-  const tl = state.timelines.get(lake.id) || [];
-  const view = latestView(tl);
-  if (!view) {
-    const files = state.files.get(lake.id);
-    const r = describeRadar([...(files?.previous?.radar || []), ...(files?.current?.radar || [])], state.asOf, today);
-    const radar = r.latest?.signal ? ` · radar ice signal ${formatShortDate(r.latest.date)}` : "";
-    return { status: "nodata", text: `No satellite view since at least ${formatShortDate(state.dates.at(-1))}${radar}` };
-  }
-  const label = view.status === "partly" ? `${Math.round(view.iceShare * 100)}% ice` : STATUS_TEXT[view.status];
-  return { status: view.status, text: `${label}, seen ${formatShortDate(view.date)} (${ageText(view.date, state.asOf, today)})`, view };
-}
-
 function renderList() {
   $("#lake-list").innerHTML = state.lakes
     .map((lake) => {
-      const s = lakeSummary(lake);
-      const chipText = s.status === "loading" ? "…" : STATUS_TEXT[s.status];
+      let status = "loading";
+      let line = t("loading");
+      if (state.loaded) {
+        const o = overviewFor(lake);
+        status = o.status;
+        line = headline(o);
+      }
       return `<li><button type="button" class="lake-btn" data-lake="${esc(lake.id)}" aria-pressed="${lake.id === state.selected}">
         <span class="name">${esc(lake.name)}</span>
-        <span class="chip ${s.status}">${esc(chipText)}</span>
-        <span class="line">${esc(s.text)}</span>
+        <span class="chip ${status}">${esc(statusText(status))}</span>
+        <span class="line">${esc(line)}</span>
       </button></li>`;
     })
     .join("");
@@ -202,8 +316,9 @@ function renderDetail() {
   el.innerHTML = `
     <header>
       <h2>${esc(lake.name)}</h2>
-      <p>Pilot lake: ${esc(lake.why)}</p>
+      <p>${esc(t("app.pilot", { why: tOr(`lake.${lake.id}.why`, lake.why) }))}</p>
     </header>
+    ${summaryCard(lake)}
     ${satelliteCard(lake, files)}
     ${radarCard(lake, files)}
     ${freezeCard(lake, files)}
@@ -214,81 +329,84 @@ function renderDetail() {
   `;
 }
 
-const sourceAge = (src) => (src?.fetched ? ` Fetched ${formatShortDate(src.fetched.slice(0, 10))}.` : "");
+const notes = (list) => list.map((n) => `<p class="note">${esc(n)}</p>`).join("");
+const sourceAge = (src) => (src?.fetched ? ` ${t("source.fetched", { date: formatShortDate(src.fetched.slice(0, 10)) })}` : "");
+const card = (title, body, extra = "") => `<div class="card${extra}"><h3>${esc(title)}</h3>${body}</div>`;
+const loadingCard = (title, src = "") => card(title, `<p class="note">${esc(t("loading"))}</p>${src}`);
+
+function summaryCard(lake) {
+  if (!state.loaded) return loadingCard(t("sum.title"));
+  const o = overviewFor(lake);
+  return card(
+    t("sum.title"),
+    `<p class="lead"><span class="chip ${o.status}">${esc(statusText(o.status))}</span> ${esc(headline(o))}</p>
+    <ul class="facts">${facts(o, lake).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    <p class="never">${esc(t("sum.never"))}</p>`,
+    " summary",
+  );
+}
 
 function satelliteCard(lake, files) {
+  const title = t("sat.title");
   const tl = state.timelines.get(lake.id) || [];
   const satSrc = files?.current?.sources?.satellite;
-  const src = `<p class="src">Source: SYKE, VIIRS lake ice extent (EO_MR_VIIRS_LIE), daily, published the next day.${sourceAge(satSrc)} ${
-    lake.runs.length ? `Lake area seen by the satellite: ${lake.maskAreaKm2} km² (${lake.pixelCount} pixels).` : ""
+  const src = `<p class="src">${esc(t("sat.src"))}${esc(sourceAge(satSrc))} ${
+    lake.runs.length ? esc(t("sat.area", { km2: lake.maskAreaKm2, px: lake.pixelCount })) : ""
   }</p>`;
 
-  if (!lake.runs.length) {
-    return `<div class="card"><h3>Satellite ice</h3>
-      <p class="lead">Not supported: this lake is too small for the satellite ice product.</p>
-      <p class="note">The product's lake mask has no pixels here. Week 4 tests Sentinel-2 (10 m) for lakes like this.</p>${src}</div>`;
-  }
-  if (!state.loaded) return `<div class="card"><h3>Satellite ice</h3><p class="note">Loading…</p>${src}</div>`;
+  if (!lake.runs.length) return card(title, `<p class="lead">${esc(t("sat.unsupported"))}</p>${notes([t("sat.unsupportedNote")])}${src}`);
+  if (!state.loaded) return loadingCard(title, src);
 
   const view = latestView(tl);
-  const lead = describeSatellite(tl, state.asOf, today);
   const latest = tl[0];
   let dl = "";
   if (view) {
     dl = `<dl>
-      <dt>Last view</dt><dd>${formatDate(view.date)} (${ageText(view.date, state.asOf, today)})</dd>
-      <dt>Ice cover</dt><dd>${Math.round(view.iceShare * 100)}% of the visible lake</dd>
-      <dt>Visible that day</dt><dd>${Math.round(view.clearShare * 100)}% of the lake (cloud ${Math.round(view.cloudShare * 100)}%)</dd>
+      <dt>${esc(t("sat.lastView"))}</dt><dd>${esc(formatDate(view.date))} (${esc(age(view.date))})</dd>
+      <dt>${esc(t("sat.iceCover"))}</dt><dd>${esc(t("sat.iceCoverValue", { pct: pct(view.iceShare) }))}</dd>
+      <dt>${esc(t("sat.visible"))}</dt><dd>${esc(t("sat.visibleValue", { pct: pct(view.clearShare), cloud: pct(view.cloudShare) }))}</dd>
     </dl>`;
   }
-  const notes = [];
-  if (view && daysBetween(view.date, state.asOf) > 3) notes.push(`No satellite view for ${daysBetween(view.date, state.asOf)} days.`);
-  if (!view) notes.push("November–January: optical satellites see nothing in the low winter light. See the radar below, which works in the dark.");
-  if (latest && latest.status === "nodata" && latest.cloudShare > 0.5) notes.push(`Latest day (${formatShortDate(latest.date)}) was ${Math.round(latest.cloudShare * 100)}% cloud.`);
+  const n = [];
+  if (view && daysBetween(view.date, state.asOf) > 3) n.push(t("sat.noViewFor", { n: daysBetween(view.date, state.asOf) }));
+  if (!view) n.push(t("sat.dark"));
+  if (latest && latest.status === "nodata" && latest.cloudShare > 0.5) n.push(t("sat.cloudy", { date: formatShortDate(latest.date), pct: pct(latest.cloudShare) }));
   const failed = tl.filter((d) => d.error).length;
-  if (failed) notes.push(`${failed} day(s) failed to download and count as no view.`);
-  if (lake.maskNote) notes.push(lake.maskNote);
+  if (failed) n.push(t("sat.failed", { n: failed }));
+  if (lake.maskNote) n.push(tOr(`lake.${lake.id}.mask`, lake.maskNote));
 
-  return `<div class="card"><h3>Satellite ice</h3>
-    <p class="lead">${esc(lead)}</p>
-    ${dl}
-    ${timelineStrip(tl)}
-    ${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}
-    ${src}</div>`;
+  return card(title, `<p class="lead">${esc(describeSatellite(tl, state.asOf, today))}</p>${dl}${timelineStrip(tl)}${notes(n)}${src}`);
 }
 
 function timelineStrip(tl) {
   const oldestFirst = [...tl].reverse();
   const cells = oldestFirst
     .map((d) => {
-      const title = `${formatDate(d.date)}: ${STATUS_TEXT[d.status] || d.status}${hasView(d) ? `, ${Math.round(d.iceShare * 100)}% ice` : ""}${
-        d.cloudShare ? `, cloud ${Math.round(d.cloudShare * 100)}%` : ""
-      }`;
-      return `<span class="${d.status}" title="${esc(title)}"></span>`;
+      const parts = [`${formatDate(d.date)}: ${statusText(d.status)}`];
+      if (hasView(d)) parts.push(t("sat.iceShare", { pct: pct(d.iceShare) }));
+      if (d.cloudShare) parts.push(t("sat.cloudShare", { pct: pct(d.cloudShare) }));
+      return `<span class="${d.status}" title="${esc(parts.join(", "))}"></span>`;
     })
     .join("");
-  return `<div class="timeline" style="--days:${oldestFirst.length}" role="img" aria-label="Satellite status for the last ${oldestFirst.length} days">${cells}</div>
+  return `<div class="timeline" style="--days:${oldestFirst.length}" role="img" aria-label="${esc(t("sat.timeline", { n: oldestFirst.length }))}">${cells}</div>
     <div class="timeline-axis"><span>${formatShortDate(oldestFirst[0].date)}</span><span>
-      <span class="chip frozen">frozen</span> <span class="chip partly">partly</span> <span class="chip open">open</span> <span class="chip nodata">no view</span>
+      <span class="chip frozen">${esc(t("legend.frozen"))}</span> <span class="chip partly">${esc(t("legend.partly"))}</span> <span class="chip open">${esc(t("legend.open"))}</span> <span class="chip nodata">${esc(t("legend.noview"))}</span>
     </span><span>${formatShortDate(oldestFirst.at(-1).date)}</span></div>`;
 }
 
 function radarCard(lake, files) {
-  const head = `<div class="card"><h3>Radar (Sentinel-1)</h3>`;
+  const title = t("radar.title");
   const rSrc = files?.current?.sources?.radar;
-  const src = `<p class="src">Source: Copernicus Sentinel-1 via the Copernicus Data Space. Sees through cloud and darkness, every 1–6 days.${sourceAge(rSrc)} <a href="https://github.com/tharna/rannalle/blob/main/docs/week2-radar.md">How the ice signal works</a></p></div>`;
-  if (!state.loaded) return `${head}<p class="note">Loading…</p>${src}`;
-  if (!lake.runs.length) return `${head}<p class="lead">Not supported: the lake is too small for the radar method.</p>${src}`;
-  const passes = [...(files?.previous?.radar || []), ...(files?.current?.radar || [])];
-  if (!passes.length) {
-    const why = rSrc?.error ? ` (${rSrc.error})` : "";
-    return `${head}<p class="note">No radar data for this season${esc(why)}.</p>${src}`;
-  }
+  const src = `<p class="src">${esc(t("radar.src"))}${esc(sourceAge(rSrc))} <a href="${DOCS}week2-radar.md">${esc(t("radar.how"))}</a></p>`;
+  if (!state.loaded) return loadingCard(title, src);
+  if (!lake.runs.length) return card(title, `<p class="lead">${esc(t("radar.unsupported"))}</p>${src}`);
+  const passes = radarPasses(files);
+  if (!passes.length) return card(title, `<p class="note">${esc(t("radar.none", { why: rSrc?.error ? ` (${rSrc.error})` : "" }))}</p>${src}`);
   const r = describeRadar(passes, state.asOf, today);
-  const notes = [];
-  if (r.lastSignal && r.lastSignal.date !== r.latest.date) notes.push(`Last ice signal: ${formatShortDate(r.lastSignal.date)} (${ageText(r.lastSignal.date, state.asOf, today)}).`);
-  notes.push("Radar can confirm ice but not open water. It picks up settled ice from about 1–3 weeks after freeze-up and is weak on small lakes.");
-  if (rSrc?.error) notes.push(`Last update failed: ${rSrc.error}`);
+  const n = [];
+  if (r.lastSignal && r.lastSignal.date !== r.latest.date) n.push(t("radar.lastSignal", { date: formatShortDate(r.lastSignal.date), age: age(r.lastSignal.date) }));
+  n.push(t("radar.limits"));
+  if (rSrc?.error) n.push(t("radar.failed", { msg: rSrc.error }));
 
   const byDate = new Map();
   for (const p of passes) if (!byDate.has(p.date) || p.signal) byDate.set(p.date, p);
@@ -297,123 +415,115 @@ function radarCard(lake, files) {
     .map((d) => {
       const p = byDate.get(d);
       const cls = p ? (p.signal ? "signal" : "pass") : "none";
-      const title = p ? `${formatDate(d)}: ${p.signal ? "ice signal" : "no clear ice signal"} (orbit ${p.orbit})` : `${formatDate(d)}: no radar pass`;
-      return `<span class="${cls}" title="${esc(title)}"></span>`;
+      const what = p ? `${t(p.signal ? "radar.cell.signal" : "radar.cell.none")} (${t("radar.orbit", { orbit: p.orbit })})` : t("radar.cell.noPass");
+      return `<span class="${cls}" title="${esc(`${formatDate(d)}: ${what}`)}"></span>`;
     })
     .join("");
-  return `${head}<p class="lead">${esc(r.lead)}</p>
-    <div class="timeline radar" style="--days:${state.dates.length}" role="img" aria-label="Radar passes for the last ${state.dates.length} days">${cells}</div>
+  return card(
+    title,
+    `<p class="lead">${esc(r.lead)}</p>
+    <div class="timeline radar" style="--days:${state.dates.length}" role="img" aria-label="${esc(t("radar.timeline", { n: state.dates.length }))}">${cells}</div>
     <div class="timeline-axis"><span>${formatShortDate(state.dates.at(-1))}</span><span>
-      <span class="chip signal">ice signal</span> <span class="chip nodata">no clear signal</span>
+      <span class="chip signal">${esc(t("legend.signal"))}</span> <span class="chip nodata">${esc(t("legend.noSignal"))}</span>
     </span><span>${formatShortDate(state.dates[0])}</span></div>
-    ${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}${src}`;
+    ${notes(n)}${src}`,
+  );
 }
 
 function freezeCard(lake, files) {
-  const head = `<div class="card"><h3>Freeze-over (air-temperature model)</h3>`;
-  const src = `<p class="src">Calibrated on SYKE observer records 1990–2024 and FMI temperatures. <a href="https://github.com/tharna/rannalle/blob/main/docs/freezeup-model.md">How the model works</a></p></div>`;
-  if (!state.loaded) return `${head}<p class="note">Loading…</p>${src}`;
-  const params = state.freezeModel?.lakes?.[lake.id];
-  if (!params) return `${head}<p class="note">Not calibrated for this lake. Small, shallow lakes freeze much earlier than the observed lakes the model learned from.</p>${src}`;
-  const daily = (files?.current?.weather?.daily || []).filter((d) => d.date <= state.asOf);
-  const est = freezeUpEstimate(daily, params);
-  if (!est) return `${head}<p class="note">No temperature data for this date.</p>${src}`;
+  const title = t("freeze.title");
+  const src = `<p class="src">${esc(t("freeze.src"))} <a href="${DOCS}freezeup-model.md">${esc(t("freeze.how"))}</a></p>`;
+  if (!state.loaded) return loadingCard(title, src);
+  const f = freezeFor(lake, files);
+  if (!state.freezeModel?.lakes?.[lake.id]) return card(title, `<p class="note">${esc(t("freeze.notCalibrated"))}</p>${src}`);
+  if (!f) return card(title, `<p class="note">${esc(t("freeze.noTemps"))}</p>${src}`);
+  const { est, params } = f;
   const e = params.error;
-  const notes = [
-    "An estimate from air temperatures, not an observation. It says nothing about whether the ice holds.",
-    `${params.note} Mean error ${e.mae} days; within a week in ${Math.round(e.within7 * 100)}% of past winters.`,
+  const n = [
+    t("freeze.estimate"),
+    `${params.calibration === "site" ? t("freeze.calSite", { site: siteName(params.site) }) : t("freeze.calGeneral")} ${t("freeze.error", { mae: e.mae, pct: pct(e.within7) })}`,
   ];
   let lead;
   if (est.date) {
     // error = model - observed, so observed lies in [model - p90, model - p10]
     const lo = addDays(est.date, -e.p90);
     const hi = addDays(est.date, -e.p10);
-    lead = `The model puts freeze-over at ${formatShortDate(est.date)}.`;
-    notes.unshift(`Judging by past winters, the real date is most likely between ${formatShortDate(lo)} and ${formatShortDate(hi)} (8 in 10 winters).`);
-    if (state.asOf < hi) notes.unshift("The lake may not be frozen over yet.");
+    lead = t("freeze.date", { date: formatShortDate(est.date) });
+    n.unshift(t("freeze.window", { lo: formatShortDate(lo), hi: formatShortDate(hi) }));
+    if (state.asOf < hi) n.unshift(t("freeze.mayNotYet"));
   } else {
-    lead = `Not frozen over yet by the model: ${Math.round(est.progress * 100)}% of the cooling it needs (temperatures to ${formatShortDate(est.lastDate)}).`;
+    lead = t("freeze.notYet", { pct: pct(est.progress), date: formatShortDate(est.lastDate) });
   }
-  return `${head}<p class="lead">${esc(lead)}</p>${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}${src}`;
+  return card(title, `<p class="lead">${esc(lead)}</p>${notes(n)}${src}`);
 }
 
-function stationCard(lake, files) {
-  const head = `<div class="card"><h3>Measured ice thickness (nearest SYKE station)</h3>`;
-  const srcInfo = files?.current?.sources?.stations;
-  const src = `<p class="src">Source: SYKE hydrology API, ice thickness stations, measured about every 10 days near shore.${sourceAge(srcInfo)}</p></div>`;
-  if (!state.loaded) return `${head}<p class="note">Loading…</p>${src}`;
-  if (!files?.current) return `${head}<p class="note">No station data for this season.</p>${src}`;
-  if (srcInfo?.error) return `${head}<p class="error">Station data unavailable in the last update: ${esc(srcInfo.error)}</p>${src}`;
+const SITE_NAMES = { 322: "Näsijärvi, Tampere", 321: "Palovesi, Murole", 306: "Längelmävesi, Kaivanto", 308: "Kukkia, Puutikkala" };
+const siteName = (id) => SITE_NAMES[id] || String(id);
 
-  const asOf = state.asOf;
+function stationCard(lake, files) {
+  const title = t("station.title");
+  const srcInfo = files?.current?.sources?.stations;
+  const src = `<p class="src">${esc(t("station.src"))}${esc(sourceAge(srcInfo))}</p>`;
+  if (!state.loaded) return loadingCard(title, src);
+  if (!files?.current) return card(title, `<p class="note">${esc(t("station.noSeason"))}</p>${src}`);
+  if (srcInfo?.error) return card(title, `<p class="error">${esc(t("station.failed", { msg: srcInfo.error }))}</p>${src}`);
+
   const rows = files.current.stations.map((s, i) => {
     const sameLake = s.lake && lake.name.toLowerCase().startsWith(s.lake.toLowerCase());
-    const where = `${esc(s.name)} · ${Math.round(s.distanceKm)} km from the lake centre${sameLake ? "" : `, on ${esc(s.lake || "another lake")}`}`;
-    if (!s.readings) return `<p class="note">${where}: readings failed to download.</p>`;
-    const latest = s.readings.find((r) => r.date <= asOf && (r.total != null || r.weak));
-    if (!latest) return `<p class="${i === 0 ? "lead" : "note"}">No readings yet this season</p><p class="note">${where}</p>`;
-    const age = ageText(latest.date, asOf, today);
+    const where = t("station.where", { name: s.name, km: km(s.distanceKm) }) + (sameLake ? "" : t("station.onLake", { lake: s.lake || t("station.otherLake") }));
+    if (!s.readings) return `<p class="note">${esc(where)}: ${esc(t("station.readingsFailed"))}</p>`;
+    const latest = s.readings.find((r) => r.date <= state.asOf && (r.total != null || r.weak));
+    const cls = i === 0 ? "lead" : "note";
+    if (!latest) return `<p class="${cls}">${esc(t("station.noReadings"))}</p><p class="note">${esc(where)}</p>`;
+    const p = { date: formatShortDate(latest.date), age: age(latest.date) };
     let lead;
-    if (latest.weak && !(latest.total > 0)) lead = `Ice in sight but too weak to measure, ${formatShortDate(latest.date)} (${age})`;
-    else if (latest.total === 0) lead = `No ice at the station, ${formatShortDate(latest.date)} (${age})`;
-    else lead = `${latest.total} cm near shore, ${formatShortDate(latest.date)} (${age})`;
+    if (latest.weak && !(latest.total > 0)) lead = t("station.weak", p);
+    else if (latest.total === 0) lead = t("station.noIce", p);
+    else lead = t("station.total", { ...p, cm: latest.total });
     const parts = [];
-    if (latest.clearIce != null) parts.push(`clear ice ${latest.clearIce} cm`);
-    if (latest.slush != null) parts.push(`slush ice ${latest.slush} cm`);
-    if (latest.snow != null) parts.push(`snow ${latest.snow} cm`);
-    return `<p class="${i === 0 ? "lead" : "note"}">${esc(lead)}</p>
-      <p class="note">${where}${parts.length ? ` · ${esc(parts.join(", "))}` : ""}</p>`;
+    if (latest.clearIce != null) parts.push(t("station.clear", { cm: latest.clearIce }));
+    if (latest.slush != null) parts.push(t("station.slush", { cm: latest.slush }));
+    if (latest.snow != null) parts.push(t("station.snow", { cm: latest.snow }));
+    return `<p class="${cls}">${esc(lead)}</p><p class="note">${esc(where)}${parts.length ? ` · ${esc(parts.join(", "))}` : ""}</p>`;
   });
-  return `${head}${rows.join("")}<p class="note">A shore reading says little about open basins, bays, inflows or currents.</p>${src}`;
+  return card(title, `${rows.join("")}${notes([t("station.shore")])}${src}`);
 }
 
 function estimateCard(lake, files) {
-  const head = `<div class="card"><h3>Air-temperature estimate (not a measurement)</h3>`;
+  const title = t("est.title");
   const wSrc = files?.current?.sources?.weather;
-  const src = `<p class="src">Source: FMI open data, daily mean air temperature (CC BY 4.0).${sourceAge(wSrc)} Stefan's law, ${STEFAN_ALPHA_LOW}–${STEFAN_ALPHA_HIGH} cm per √(°C·day): low end for snow-covered ice, high end for clear ice.</p></div>`;
-  if (!state.loaded) return `${head}<p class="note">Loading…</p>${src}`;
+  const src = `<p class="src">${esc(t("est.src", { lo: STEFAN_ALPHA_LOW, hi: STEFAN_ALPHA_HIGH }))}${esc(sourceAge(wSrc))}</p>`;
+  if (!state.loaded) return loadingCard(title, src);
   const weather = files?.current?.weather;
-  if (!weather) return `${head}<p class="error">No temperature data${wSrc?.error ? `: ${esc(wSrc.error)}` : ""}.</p>${src}`;
-  const daily = weather.daily.filter((d) => d.date <= state.asOf);
+  if (!weather) return card(title, `<p class="error">${esc(t("est.noTemps"))}${wSrc?.error ? ` (${esc(wSrc.error)})` : ""}</p>${src}`);
 
-  const est = thicknessEstimate(state.timelines.get(lake.id) || [], daily, state.asOf);
-  if (est.kind === "open") {
-    return `${head}<p class="lead">No estimate: the satellite saw open water ${ageText(est.view.date, state.asOf, today)}.</p>${src}`;
-  }
-  if (est.kind === "none") return `${head}<p class="error">No temperature data for this date.</p>${src}`;
+  const est = thicknessEstimate(state.timelines.get(lake.id) || [], dailyTemps(files), state.asOf);
+  if (est.kind === "open") return card(title, `<p class="lead">${esc(t("est.open", { age: age(est.view.date) }))}</p>${src}`);
+  if (est.kind === "none") return card(title, `<p class="error">${esc(t("est.noTemps"))}</p>${src}`);
   const { fdd, range } = est;
-  const why = {
-    "satellite-ice": `since the satellite first saw continuous ice (${formatShortDate(est.from)})`,
-    "last-open": `since the last satellite view of open water (${formatShortDate(addDays(est.from, -1))})`,
-    air: `since the air started staying below 0 °C (${formatShortDate(est.from)})`,
-  }[est.basis];
-  const station = `FMI station ${Math.round(weather.distanceKm)} km from the lake centre, data to ${formatShortDate(fdd?.lastDate || state.asOf)}.`;
-
-  if (!range) {
-    return `${head}<p class="lead">Too early to estimate: ${Math.round(fdd?.fdd || 0)} freezing degree-days ${esc(why)}.</p>
-      <p class="note">${esc(station)}</p>${src}`;
-  }
-  return `${head}<p class="lead">${range.low}–${range.high} cm if ice grew undisturbed ${esc(why)}</p>
-    <dl><dt>Freezing degree-days</dt><dd>${Math.round(fdd.fdd)} °C·days</dd></dl>
-    <p class="note">${esc(station)} Snow, slush, currents and inflows make real ice thinner and uneven. Real ice may also have formed later than the air froze.</p>${src}`;
+  const whyDate = est.basis === "last-open" ? addDays(est.from, -1) : est.from;
+  const why = t(`est.why.${est.basis}`, { date: formatShortDate(whyDate) });
+  const station = t("est.station", { km: km(weather.distanceKm), date: formatShortDate(fdd?.lastDate || state.asOf) });
+  if (!range) return card(title, `<p class="lead">${esc(t("est.early", { fdd: Math.round(fdd?.fdd || 0), why }))}</p>${notes([station])}${src}`);
+  return card(
+    title,
+    `<p class="lead">${esc(t("est.range", { lo: range.low, hi: range.high, why }))}</p>
+    <dl><dt>${esc(t("est.fdd"))}</dt><dd>${esc(t("est.fddValue", { n: Math.round(fdd.fdd) }))}</dd></dl>
+    ${notes([`${station} ${t("est.caveat")}`])}${src}`,
+  );
 }
 
 function communityCard(lake) {
-  return `<div class="card"><h3>Community reports</h3>
-    <p class="note">Ice reports by people on the lake live in SYKE's Järvi-meriwiki. The app does not read them yet: the access route is being confirmed with SYKE.</p>
-    <a class="btn" href="${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}" target="_blank" rel="noopener">See reports on Järvi-meriwiki</a>
-    <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">Report what you see</a>
-  </div>`;
+  return card(
+    t("community.title"),
+    `${notes([t("community.note")])}
+    <a class="btn" href="${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
+    <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>`,
+  );
 }
 
 function safetyCard() {
-  return `<div class="card safety"><h3>Before you go on the ice</h3>
-    <ul>
-      <li>This page cannot tell you whether the ice will hold you. Satellites cannot measure ice strength.</li>
-      <li>Ice is thinner near inflows, outlets, narrows, reeds, piers and under snow.</li>
-      <li>Test the ice with an ice pick as you go, wear ice claws, and do not go alone.</li>
-      <li>Carry a phone in a waterproof bag. In an emergency call 112.</li>
-    </ul></div>`;
+  return card(t("safety.title"), `<ul>${[1, 2, 3, 4].map((i) => `<li>${esc(t(`safety.${i}`))}</li>`).join("")}</ul>`, " safety");
 }
 
 // ---------------------------------------------------------------- map
@@ -422,7 +532,7 @@ let map = null;
 
 function initMap() {
   if (!window.maplibregl) {
-    $("#map").innerHTML = `<p class="error" style="margin:1rem">Map library failed to load.</p>`;
+    $("#map").innerHTML = `<p class="error" style="margin:1rem">${esc(t("map.failed"))}</p>`;
     return;
   }
   map = new maplibregl.Map({
@@ -447,12 +557,7 @@ function initMap() {
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
   map.on("load", () => {
-    map.addSource("ice", {
-      type: "raster",
-      tiles: [iceWmsTileUrl(state.mapDate)],
-      tileSize: 256,
-      attribution: "Lake ice: SYKE",
-    });
+    map.addSource("ice", { type: "raster", tiles: [iceWmsTileUrl(state.mapDate)], tileSize: 256, attribution: "Lake ice: SYKE" });
     map.addLayer({ id: "ice", type: "raster", source: "ice", paint: { "raster-opacity": 0.85, "raster-fade-duration": 0 } });
 
     const outlines = {
@@ -461,7 +566,9 @@ function initMap() {
     };
     const points = {
       type: "FeatureCollection",
-      features: state.lakes.filter((l) => !l.outline).map((l) => ({ type: "Feature", properties: { id: l.id, name: l.name }, geometry: { type: "Point", coordinates: [l.center[1], l.center[0]] } })),
+      features: state.lakes
+        .filter((l) => !l.outline)
+        .map((l) => ({ type: "Feature", properties: { id: l.id, name: l.name }, geometry: { type: "Point", coordinates: [l.center[1], l.center[0]] } })),
     };
     map.addSource("lakes", { type: "geojson", data: outlines, promoteId: "id" });
     map.addSource("small-lakes", { type: "geojson", data: points });
@@ -470,10 +577,7 @@ function initMap() {
       id: "lakes-line",
       type: "line",
       source: "lakes",
-      paint: {
-        "line-color": "#1f5d99",
-        "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 3, 1.2],
-      },
+      paint: { "line-color": "#1f5d99", "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 3, 1.2] },
     });
     map.addLayer({
       id: "small-lakes",

@@ -12,6 +12,11 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
 
 ## What it shows per lake
 
+- **Right now**: one summary line from the freshest direct evidence (a
+  satellite view up to 3 days old, else a radar ice signal up to 6 days old,
+  else the freeze-over model), with the latest fact from every source and its
+  age underneath.
+
 - **Satellite ice status** (open / partly frozen / frozen / no satellite view)
   from SYKE's daily VIIRS lake ice layer, with ice share, cloud share and data
   age, plus a 45-day timeline and "frozen since" when the satellite saw it.
@@ -30,6 +35,10 @@ Pick any past date in "Conditions as of" to replay it, for example
 `?date=2026-03-01` for last winter. Right now (late November) optical
 satellites see nothing in the low light, so the live view mostly says
 "No satellite view". That is expected; see `docs/week1-findings.md`.
+
+The interface is in Finnish by default, with English one click away
+(`?lang=en`). All text lives in `web/js/i18n.js`; a test checks that every
+English message has a Finnish one.
 
 ## Run locally
 
@@ -80,7 +89,8 @@ Scheduled workflows on GitHub pause after 60 days without repository activity.
 web/                  static site (GitHub Pages serves this folder)
   index.html
   css/style.css
-  js/ice-logic.js     pure logic: pixel classes, status, timeline, FDD, wording
+  js/ice-logic.js     pure logic: pixel classes, status, timeline, FDD, overview
+  js/i18n.js          Finnish and English text, dates and ages
   js/sources.js       loads season files; SYKE WMS tile URL for the map
   js/app.js           map and lake panel
   data/lakes.json     pilot lake masks on the satellite grid (generated)

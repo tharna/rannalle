@@ -22,6 +22,7 @@ import {
   describeRadar,
   thicknessEstimate,
   freezeUpEstimate,
+  lakeOverview,
 } from "../web/js/ice-logic.js";
 
 test("describeRadar: latest pass up to as-of, never says open water", () => {
@@ -228,4 +229,66 @@ test("freezeUpEstimate: progress before freeze-over, nothing before 15 Oct", () 
   const r2 = freezeUpEstimate(daily, { b: 0, K: 60 });
   assert.equal(r2.date, null);
   assert.equal(r2.progress, 0.5);
+});
+
+test("lakeOverview: freshest direct evidence leads", () => {
+  const params = { error: { p10: -10, p90: 5 } };
+  const freezeAt = (date) => ({ est: { date, progress: 1 }, params });
+  const tl = (pairs) => pairs.map(([date, status]) => ({ date, status, iceShare: status === "frozen" ? 1 : 0 }));
+
+  // 1. a 2-day-old satellite view wins over everything
+  let o = lakeOverview({ timeline: tl([["2026-03-01", "frozen"]]), radarPasses: [{ date: "2026-03-02", datetime: "x", signal: true }], freeze: freezeAt("2026-01-05"), asOf: "2026-03-03" });
+  assert.equal(o.status, "frozen");
+  assert.equal(o.basis, "satellite");
+
+  // 2. no recent view: a 3-day-old radar ice signal
+  o = lakeOverview({ timeline: tl([["2025-10-20", "open"]]), radarPasses: [{ date: "2026-01-29", datetime: "x", signal: true }], freeze: freezeAt("2026-01-05"), asOf: "2026-02-01" });
+  assert.equal(o.status, "signal");
+
+  // 3. no view, no recent signal: the model; window = [date - p90, date - p10]
+  o = lakeOverview({ timeline: tl([["2025-10-20", "open"]]), freeze: freezeAt("2026-01-05"), asOf: "2026-01-08" });
+  assert.equal(o.status, "model-now");
+  assert.deepEqual(o.model.window, ["2025-12-31", "2026-01-15"]);
+  assert.equal(o.model.phase, "now");
+  o = lakeOverview({ timeline: [], freeze: freezeAt("2026-01-05"), asOf: "2026-01-20" });
+  assert.equal(o.model.phase, "frozen");
+  assert.equal(o.status, "model-frozen");
+
+  // model before freeze-over
+  o = lakeOverview({ timeline: [], freeze: { est: { date: null, progress: 0.4 }, params }, asOf: "2025-12-01" });
+  assert.equal(o.status, "model-open");
+  assert.equal(o.model.progress, 0.4);
+
+  // spring: open water seen after the model's date contradicts the model
+  o = lakeOverview({ timeline: tl([["2026-04-10", "open"]]), freeze: freezeAt("2026-01-05"), asOf: "2026-04-20" });
+  assert.equal(o.status, "unknown");
+  assert.equal(o.model.contradicted, true);
+
+  // small lake: no satellite, no model
+  o = lakeOverview({ supported: false, asOf: "2026-01-20", stations: [{ name: "X", distanceKm: 3, readings: [{ date: "2026-01-10", total: 16 }] }] });
+  assert.equal(o.status, "unsupported");
+  assert.equal(o.station.reading.total, 16);
+});
+
+test("i18n: Finnish catalogue covers every English key", async () => {
+  const { catalogueKeys } = await import("../web/js/i18n.js");
+  const fi = new Set(catalogueKeys("fi"));
+  const missing = catalogueKeys("en").filter((k) => !fi.has(k));
+  assert.deepEqual(missing, []);
+});
+
+test("i18n: Finnish dates and ages", async () => {
+  const { setLang, fmtDate, fmtShortDate } = await import("../web/js/i18n.js");
+  setLang("fi");
+  try {
+    assert.equal(fmtDate("2026-01-09"), "9.1.2026");
+    assert.equal(fmtShortDate("2026-01-09"), "9.1.");
+    const { t } = await import("../web/js/i18n.js");
+    assert.equal(t("freeze.date", { date: "9.1." }), "Mallin mukaan järvi jäätyi 9.1.");
+    assert.equal(ageText("2026-01-07", "2026-01-09", "2026-01-09"), "2 päivää sitten");
+    assert.equal(ageText("2026-01-08", "2026-01-09", "2026-01-09"), "1 päivä sitten");
+    assert.equal(describeRadar([{ date: "2026-02-09", datetime: "x", signal: true }], "2026-02-09", "2026-11-28").lead, "Merkkejä jäästä 9.2. (tutka, samana päivänä).");
+  } finally {
+    setLang("en");
+  }
 });

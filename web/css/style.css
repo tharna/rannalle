@@ -77,6 +77,17 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   border-radius: 999px;
   padding: 0.05rem 0.5rem;
 }
+.controls { display: flex; align-items: center; gap: 0.75rem; }
+.lang {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+}
 .asof { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--muted); }
 .asof input {
   font: inherit;
@@ -188,6 +199,11 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .chip.nodata { background: var(--st-nodata); color: var(--text); }
 .chip.signal { background: var(--st-radar-ice); color: #fff; }
 .chip.unsupported { background: var(--st-unsupported); color: var(--text); }
+.chip.unknown { background: var(--st-nodata); color: var(--text); }
+/* Model-based statuses: dashed outline marks them as estimates. */
+.chip.model-frozen { background: var(--st-frozen); outline: 1.5px dashed var(--st-open); outline-offset: -1.5px; }
+.chip.model-now { background: transparent; color: var(--text); outline: 1.5px dashed var(--st-open); outline-offset: -1.5px; }
+.chip.model-open { background: transparent; color: var(--text); outline: 1.5px dashed var(--muted); outline-offset: -1.5px; }
 .chip.loading { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
 
 .detail { border-top: 1px solid var(--border); padding-top: 0.75rem; }
@@ -226,6 +242,11 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 }
 .btn.primary { background: var(--accent); color: var(--surface); }
 
+.summary { border-color: var(--accent); border-width: 2px; }
+.summary .lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
+.summary .facts { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.86rem; }
+.summary .facts li { margin: 0.15rem 0; }
+.summary .never { margin: 0.5rem 0 0; font-size: 0.82rem; font-weight: 600; color: var(--warn-text); }
 .safety ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
 .safety { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
 

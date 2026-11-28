@@ -38,9 +38,26 @@ LAYER = "EO_MR_VIIRS_LIE"
 # Dates with data (any class, cloud included) are enough: the mask is fixed.
 MASK_DATES = ["2026-10-20", "2026-10-15", "2026-09-20", "2026-06-20", "2026-04-20"]
 
-# Region grid, aligned to the layer's native 0.0025 degree grid
-# (layer bbox starts at lon -11.00125, lat 72.00125).
-REGION = {"south": 60.94875, "north": 61.84875, "west": 23.39875, "east": 24.59875, "res": 0.0025}
+# Region grids, aligned to the layer's native 0.0025 degree grid (layer bbox
+# starts at lon -11.00125, lat 72.00125). One WMS image per region per day.
+RES = 0.0025
+
+
+def aligned(south, north, west, east):
+    snap_lat = lambda v: round(72.00125 - round((72.00125 - v) / RES) * RES, 5)  # noqa: E731
+    snap_lon = lambda v: round(-11.00125 + round((v + 11.00125) / RES) * RES, 5)  # noqa: E731
+    return {"south": snap_lat(south), "north": snap_lat(north), "west": snap_lon(west), "east": snap_lon(east), "res": RES}
+
+
+REGIONS = {
+    "tampere": {"south": 60.94875, "north": 61.84875, "west": 23.39875, "east": 24.59875, "res": RES},
+    "saimaa-lappeenranta": aligned(60.95, 61.35, 27.90, 28.70),
+    "puruvesi": aligned(61.65, 62.12, 28.95, 29.95),
+    "paijanne-south": aligned(61.05, 61.45, 25.20, 25.80),
+    "kallavesi": aligned(62.62, 63.06, 27.35, 28.15),
+    "pielinen-nurmes": aligned(63.22, 63.62, 28.90, 29.70),
+}
+REGION = REGIONS["tampere"]  # kept for older callers
 
 PILOT_LAKES = [
     {
@@ -80,11 +97,53 @@ PILOT_LAKES = [
         "center": [61.4885, 23.8155],
         "small": True,
     },
+    {
+        "id": "saimaa-lappeenranta",
+        "name": "Saimaa (Lappeenranta)",
+        "region": "saimaa-lappeenranta",
+        "why": "Finland's largest lake; the basin by Lappeenranta, with a long observer record (Lauritsala)",
+        "seeds": [[61.10, 28.30], [61.15, 28.20], [61.20, 28.35]],
+        "center": [61.12, 28.30],
+        "maskNote": "Only the part of Saimaa inside the Lappeenranta map region.",
+    },
+    {
+        "id": "puruvesi",
+        "name": "Puruvesi",
+        "region": "puruvesi",
+        "why": "Very clear, deep lake in eastern Finland",
+        "seeds": [[61.90, 29.51], [61.85, 29.35], [61.95, 29.60]],
+        "center": [61.88, 29.45],
+    },
+    {
+        "id": "paijanne-south",
+        "name": "Päijänne (Vääksy)",
+        "region": "paijanne-south",
+        "why": "Finland's second-largest lake; the southern end by Vääksy and Lahti",
+        "seeds": [[61.20, 25.55], [61.30, 25.50], [61.38, 25.55]],
+        "center": [61.25, 25.53],
+        "maskNote": "Only the southern end of Päijänne inside the Vääksy map region.",
+    },
+    {
+        "id": "kallavesi",
+        "name": "Kallavesi (Kuopio)",
+        "region": "kallavesi",
+        "why": "City lake in Kuopio with heavy winter use",
+        "seeds": [[62.85, 27.75], [62.76, 27.78], [62.95, 27.60]],
+        "center": [62.85, 27.72],
+    },
+    {
+        "id": "pielinen-nurmes",
+        "name": "Pielinen (Nurmes)",
+        "region": "pielinen-nurmes",
+        "why": "Large northern lake with long ice seasons; the Nurmes end",
+        "seeds": [[63.45, 29.25], [63.35, 29.40], [63.52, 29.15]],
+        "center": [63.42, 29.30],
+        "maskNote": "Only the northern part of Pielinen inside the Nurmes map region.",
+    },
 ]
 
 
-def fetch_mask() -> tuple[list[list[bool]], int, int]:
-    r = REGION
+def fetch_mask(r: dict) -> tuple[list[list[bool]], int, int]:
     w = round((r["east"] - r["west"]) / r["res"])
     h = round((r["north"] - r["south"]) / r["res"])
     mask = [[False] * w for _ in range(h)]
@@ -122,8 +181,7 @@ def component(mask, w, h, start):
     return seen
 
 
-def snap_seed(mask, w, h, lat, lon, radius=3):
-    r = REGION
+def snap_seed(mask, w, h, lat, lon, r, radius=4):
     x = int((lon - r["west"]) / r["res"])
     y = int((r["north"] - lat) / r["res"])
     best = None
@@ -154,8 +212,7 @@ def to_runs(pixels):
     return runs
 
 
-def outline(pixels):
-    r = REGION
+def outline(pixels, r):
     boxes = [
         box(
             r["west"] + x * r["res"],
@@ -177,23 +234,29 @@ def outline(pixels):
 
 
 def main():
-    mask, w, h = fetch_mask()
-    lat_mid = (REGION["north"] + REGION["south"]) / 2
-    px_km2 = (REGION["res"] * 111.32) * (REGION["res"] * 111.32 * math.cos(math.radians(lat_mid)))
-    lakes = []
-    for lake in PILOT_LAKES:
-        pixels: set = set()
-        for lat, lon in lake["seeds"]:
-            seed = snap_seed(mask, w, h, lat, lon)
-            if seed:
-                pixels |= component(mask, w, h, seed)
-        entry = {k: v for k, v in lake.items() if k != "seeds"}
-        entry["pixelCount"] = len(pixels)
-        entry["maskAreaKm2"] = round(len(pixels) * px_km2, 1)
-        entry["runs"] = to_runs(pixels) if pixels else []
-        entry["outline"] = outline(pixels) if pixels else None
-        lakes.append(entry)
-        print(f"{lake['name']}: {len(pixels)} px, {entry['maskAreaKm2']} km2", file=sys.stderr)
+    grids, lakes = {}, []
+    for region_id, r in REGIONS.items():
+        members = [l for l in PILOT_LAKES if l.get("region", "tampere") == region_id]
+        if not members:
+            continue
+        mask, w, h = fetch_mask(r)
+        grids[region_id] = {**r, "width": w, "height": h}
+        lat_mid = (r["north"] + r["south"]) / 2
+        px_km2 = (r["res"] * 111.32) * (r["res"] * 111.32 * math.cos(math.radians(lat_mid)))
+        for lake in members:
+            pixels: set = set()
+            for lat, lon in lake["seeds"]:
+                seed = snap_seed(mask, w, h, lat, lon, r)
+                if seed:
+                    pixels |= component(mask, w, h, seed)
+            entry = {k: v for k, v in lake.items() if k != "seeds"}
+            entry["region"] = region_id
+            entry["pixelCount"] = len(pixels)
+            entry["maskAreaKm2"] = round(len(pixels) * px_km2, 1)
+            entry["runs"] = to_runs(pixels) if pixels else []
+            entry["outline"] = outline(pixels, r) if pixels else None
+            lakes.append(entry)
+            print(f"{lake['name']}: {len(pixels)} px, {entry['maskAreaKm2']} km2", file=sys.stderr)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(
@@ -201,7 +264,8 @@ def main():
             {
                 "generated": date.today().isoformat(),
                 "source": f"SYKE {LAYER} lake mask (WMS {WMS}), dates {', '.join(MASK_DATES)}",
-                "grid": {**REGION, "width": w, "height": h},
+                "grids": grids,
+                "grid": grids["tampere"],
                 "lakes": lakes,
             },
             ensure_ascii=False,

@@ -30,9 +30,11 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: Path | None = None) -> dict:
+def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: Path | None = None, radar_lakes: set | None = None) -> dict:
     masks = json.loads((DATA / "lakes.json").read_text(encoding="utf-8"))
-    grid, lakes = masks["grid"], masks["lakes"]
+    lakes = masks["lakes"]
+    grids = masks.get("grids") or {"tampere": masks["grid"]}
+    region_of = lambda lake: lake.get("region", "tampere")  # noqa: E731
     start, end = season_bounds(season)
     end = min(end, until)
     if end < start:
@@ -42,7 +44,12 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
 
     # Satellite: one region image per day, counted per lake.
     sat_fetched = now_iso()
-    sat = syke_ice.lake_days(grid, lakes, days, workers=workers)
+    # One WMS image per map region per day, counted per lake.
+    sat = {}
+    for region_id, grid in grids.items():
+        members = [l for l in lakes if region_of(l) == region_id]
+        if members:
+            sat.update(syke_ice.lake_days(grid, members, days, workers=workers))
     failed_days = {d["date"] for series in sat.values() for d in series if "error" in d}
     log(f"Satellite: {len(days) - len(failed_days)}/{len(days)} days fetched")
     if len(failed_days) > len(days) / 2:
@@ -133,12 +140,14 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             r_error = "Lake is not in the satellite lake mask"
         elif not s1.configured:
             r_error = "CDSE credentials not configured"
+        elif radar_lakes is not None and lake["id"] not in radar_lakes:
+            r_error = "Radar not computed for this lake in this run"
         else:
             local = lake_dir / "radar" / f"{lake['id']}.json"
             remote = f"{pages}/data/seasons/{season}/radar/{lake['id']}.json" if pages else None
             old = sentinel1.load_state(local, remote)
             try:
-                radar = sentinel1.update_lake(s1, lake, grid, start, end, old, s1_cache, log)
+                radar = sentinel1.update_lake(s1, lake, grids[region_of(lake)], start, end, old, s1_cache, log)
             except Exception as err:
                 r_error = str(err)
                 log(f"Radar for {lake['id']} failed: {err}")
@@ -291,9 +300,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, default=DATA, help="data directory (default web/data)")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--s1-cache", type=Path, help="cache directory for Sentinel-1 images (backfills, local runs)")
+    p.add_argument("--radar-lakes", help="comma-separated lake ids to compute radar for (default: all)")
     args = p.parse_args(argv)
     season = args.season or season_of(args.until)
-    summary = build(season, args.until, args.out, args.workers, args.s1_cache)
+    radar_lakes = set(args.radar_lakes.split(",")) if args.radar_lakes else None
+    summary = build(season, args.until, args.out, args.workers, args.s1_cache, radar_lakes)
     write_step_summary(summary)
 
 

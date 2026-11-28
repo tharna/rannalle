@@ -203,6 +203,14 @@ const M = {
     "lake.vanajavesi.why": "Large, regulated, river inflows: uneven ice",
     "lake.mallasvesi.why": "Mid-size, popular for skating",
     "lake.iidesjarvi.why": "Small lake (< 1 km², to confirm): where the satellite product stops working",
+    "lake.saimaa-lappeenranta.why": "Finland's largest lake; the basin by Lappeenranta, with a long observer record (Lauritsala)",
+    "lake.saimaa-lappeenranta.mask": "Only the part of Saimaa inside the Lappeenranta map region.",
+    "lake.puruvesi.why": "Very clear, deep lake in eastern Finland",
+    "lake.paijanne-south.why": "Finland's second-largest lake; the southern end by Vääksy and Lahti",
+    "lake.paijanne-south.mask": "Only the southern end of Päijänne inside the Vääksy map region.",
+    "lake.kallavesi.why": "City lake in Kuopio with heavy winter use",
+    "lake.pielinen-nurmes.why": "Large northern lake with long ice seasons; the Nurmes end",
+    "lake.pielinen-nurmes.mask": "Only the northern part of Pielinen inside the Nurmes map region.",
   },
 
   fi: {
@@ -387,6 +395,14 @@ const M = {
     "lake.vanajavesi.why": "Suuri, säännöstelty, jokien virtaukset: epätasainen jää",
     "lake.mallasvesi.why": "Keskikokoinen, suosittu retkiluistelussa",
     "lake.iidesjarvi.why": "Pieni järvi (alle 1 km², vahvistettava): satelliittituotteen raja",
+    "lake.saimaa-lappeenranta.why": "Suomen suurin järvi; Lappeenrannan selkä, pitkä havaintosarja (Lauritsala)",
+    "lake.saimaa-lappeenranta.mask": "Vain Lappeenrannan kartta-alueen sisällä oleva osa Saimaata.",
+    "lake.puruvesi.why": "Hyvin kirkasvetinen, syvä järvi Itä-Suomessa",
+    "lake.paijanne-south.why": "Suomen toiseksi suurin järvi; eteläpää Vääksyn ja Lahden luona",
+    "lake.paijanne-south.mask": "Vain Päijänteen eteläpää Vääksyn kartta-alueen sisällä.",
+    "lake.kallavesi.why": "Kuopion kaupunkijärvi, paljon talvikäyttöä",
+    "lake.pielinen-nurmes.why": "Suuri pohjoinen järvi, pitkä jääkausi; Nurmeksen pää",
+    "lake.pielinen-nurmes.mask": "Vain Pielisen pohjoisosa Nurmeksen kartta-alueen sisällä.",
   },
 };
 

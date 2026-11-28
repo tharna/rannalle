@@ -594,8 +594,8 @@ function initMap() {
   }
   map = new maplibregl.Map({
     container: "map",
-    center: [23.95, 61.4],
-    zoom: 8.3,
+    center: [26.5, 62.2],
+    zoom: 5.6,
     attributionControl: { compact: true },
     style: {
       version: 8,
@@ -647,6 +647,14 @@ function initMap() {
       map.on("click", layer, (e) => selectLake(e.features[0].properties.id));
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+    }
+    // Frame every lake (unless a lake is selected, then frame that one).
+    const sel = state.lakes.find((l) => l.id === state.selected);
+    if (sel) map.jumpTo({ center: [sel.center[1], sel.center[0]], zoom: sel.runs.length ? 9.5 : 13 });
+    else {
+      const lons = state.lakes.map((l) => l.center[1]);
+      const lats = state.lakes.map((l) => l.center[0]);
+      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, duration: 0 });
     }
     updateMapStatus();
     setMapDate(state.mapDate);

@@ -7,6 +7,7 @@ import {
   freezingDegreeDays,
   stefanRange,
   describeSatellite,
+  describeRadar,
   dateRangeBack,
   addDays,
   daysBetween,
@@ -147,7 +148,12 @@ function lakeSummary(lake) {
   if (!state.loaded) return { status: "loading", text: "Loading…" };
   const tl = state.timelines.get(lake.id) || [];
   const view = latestView(tl);
-  if (!view) return { status: "nodata", text: `No satellite view since at least ${formatShortDate(state.dates.at(-1))}` };
+  if (!view) {
+    const files = state.files.get(lake.id);
+    const r = describeRadar([...(files?.previous?.radar || []), ...(files?.current?.radar || [])], state.asOf, today);
+    const radar = r.latest?.signal ? ` · radar ice signal ${formatShortDate(r.latest.date)}` : "";
+    return { status: "nodata", text: `No satellite view since at least ${formatShortDate(state.dates.at(-1))}${radar}` };
+  }
   const label = view.status === "partly" ? `${Math.round(view.iceShare * 100)}% ice` : STATUS_TEXT[view.status];
   return { status: view.status, text: `${label}, seen ${formatShortDate(view.date)} (${ageText(view.date, state.asOf, today)})`, view };
 }
@@ -198,6 +204,7 @@ function renderDetail() {
       <p>Pilot lake: ${esc(lake.why)}</p>
     </header>
     ${satelliteCard(lake, files)}
+    ${radarCard(lake, files)}
     ${stationCard(lake, files)}
     ${estimateCard(lake, files)}
     ${communityCard(lake)}
@@ -234,7 +241,7 @@ function satelliteCard(lake, files) {
   }
   const notes = [];
   if (view && daysBetween(view.date, state.asOf) > 3) notes.push(`No satellite view for ${daysBetween(view.date, state.asOf)} days.`);
-  if (!view) notes.push("November–January: optical satellites see nothing in the low winter light. Sentinel-1 radar, which works in the dark, is planned.");
+  if (!view) notes.push("November–January: optical satellites see nothing in the low winter light. See the radar below, which works in the dark.");
   if (latest && latest.status === "nodata" && latest.cloudShare > 0.5) notes.push(`Latest day (${formatShortDate(latest.date)}) was ${Math.round(latest.cloudShare * 100)}% cloud.`);
   const failed = tl.filter((d) => d.error).length;
   if (failed) notes.push(`${failed} day(s) failed to download and count as no view.`);
@@ -262,6 +269,42 @@ function timelineStrip(tl) {
     <div class="timeline-axis"><span>${formatShortDate(oldestFirst[0].date)}</span><span>
       <span class="chip frozen">frozen</span> <span class="chip partly">partly</span> <span class="chip open">open</span> <span class="chip nodata">no view</span>
     </span><span>${formatShortDate(oldestFirst.at(-1).date)}</span></div>`;
+}
+
+function radarCard(lake, files) {
+  const head = `<div class="card"><h3>Radar (Sentinel-1)</h3>`;
+  const rSrc = files?.current?.sources?.radar;
+  const src = `<p class="src">Source: Copernicus Sentinel-1 via the Copernicus Data Space. Sees through cloud and darkness, every 1–6 days.${sourceAge(rSrc)} <a href="https://github.com/tharna/rannalle/blob/main/docs/week2-radar.md">How the ice signal works</a></p></div>`;
+  if (!state.loaded) return `${head}<p class="note">Loading…</p>${src}`;
+  if (!lake.runs.length) return `${head}<p class="lead">Not supported: the lake is too small for the radar method.</p>${src}`;
+  const passes = [...(files?.previous?.radar || []), ...(files?.current?.radar || [])];
+  if (!passes.length) {
+    const why = rSrc?.error ? ` (${rSrc.error})` : "";
+    return `${head}<p class="note">No radar data for this season${esc(why)}.</p>${src}`;
+  }
+  const r = describeRadar(passes, state.asOf, today);
+  const notes = [];
+  if (r.lastSignal && r.lastSignal.date !== r.latest.date) notes.push(`Last ice signal: ${formatShortDate(r.lastSignal.date)} (${ageText(r.lastSignal.date, state.asOf, today)}).`);
+  notes.push("Radar can confirm ice but not open water. It picks up settled ice from about 1–3 weeks after freeze-up and is weak on small lakes.");
+  if (rSrc?.error) notes.push(`Last update failed: ${rSrc.error}`);
+
+  const byDate = new Map();
+  for (const p of passes) if (!byDate.has(p.date) || p.signal) byDate.set(p.date, p);
+  const cells = [...state.dates]
+    .reverse()
+    .map((d) => {
+      const p = byDate.get(d);
+      const cls = p ? (p.signal ? "signal" : "pass") : "none";
+      const title = p ? `${formatDate(d)}: ${p.signal ? "ice signal" : "no clear ice signal"} (orbit ${p.orbit})` : `${formatDate(d)}: no radar pass`;
+      return `<span class="${cls}" title="${esc(title)}"></span>`;
+    })
+    .join("");
+  return `${head}<p class="lead">${esc(r.lead)}</p>
+    <div class="timeline radar" style="--days:${state.dates.length}" role="img" aria-label="Radar passes for the last ${state.dates.length} days">${cells}</div>
+    <div class="timeline-axis"><span>${formatShortDate(state.dates.at(-1))}</span><span>
+      <span class="chip signal">ice signal</span> <span class="chip nodata">no clear signal</span>
+    </span><span>${formatShortDate(state.dates[0])}</span></div>
+    ${notes.map((n) => `<p class="note">${esc(n)}</p>`).join("")}${src}`;
 }
 
 function stationCard(lake, files) {

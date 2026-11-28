@@ -17,7 +17,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import fmi, syke_hydro, syke_ice
+from . import fmi, sentinel1, syke_hydro, syke_ice
 from .common import date_range, season_bounds, season_of
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,7 +29,7 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def build(season: str, until: date, out_dir: Path, workers: int = 4) -> dict:
+def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: Path | None = None) -> dict:
     masks = json.loads((DATA / "lakes.json").read_text(encoding="utf-8"))
     grid, lakes = masks["grid"], masks["lakes"]
     start, end = season_bounds(season)
@@ -57,6 +57,14 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4) -> dict:
         log(f"Stations failed: {err}")
     readings_cache: dict[int, list] = {}
 
+    # Radar: incremental per lake; state lives next to the lake files and is
+    # published with the site, so the next run can pick it up from there.
+    s1 = sentinel1.CdseClient()
+    season_open = until < season_bounds(season)[1]
+    pages = os.environ.get("PAGES_BASE_URL", "").rstrip("/")
+    if not s1.configured:
+        log("Radar skipped: CDSE_CLIENT_ID / CDSE_CLIENT_SECRET not set")
+
     summary = {"season": season, "start": start.isoformat(), "end": end.isoformat(), "lakes": []}
     lake_dir = out_dir / "seasons" / season
     lake_dir.mkdir(parents=True, exist_ok=True)
@@ -81,6 +89,25 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4) -> dict:
             w_error = str(err)
             log(f"FMI for {lake['id']} failed: {err}")
 
+        radar, r_error, r_fetched = None, None, now_iso()
+        if not lake["runs"]:
+            r_error = "Lake is not in the satellite lake mask"
+        elif not s1.configured:
+            r_error = "CDSE credentials not configured"
+        else:
+            local = lake_dir / "radar" / f"{lake['id']}.json"
+            remote = f"{pages}/data/seasons/{season}/radar/{lake['id']}.json" if pages else None
+            old = sentinel1.load_state(local, remote)
+            try:
+                radar = sentinel1.update_lake(s1, lake, grid, start, end, old, s1_cache, log)
+            except Exception as err:
+                r_error = str(err)
+                log(f"Radar for {lake['id']} failed: {err}")
+                radar = old
+            if radar and season_open:
+                local.parent.mkdir(parents=True, exist_ok=True)
+                local.write_text(json.dumps({"lakeId": lake["id"], "season": season, "updated": now_iso(), **radar}, separators=(",", ":")) + "\n", encoding="utf-8")
+
         doc = {
             "schema": SCHEMA,
             "lakeId": lake["id"],
@@ -102,6 +129,13 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4) -> dict:
                     "fetched": st_fetched,
                     **({"error": st_error} if st_error else {}),
                 },
+                "radar": {
+                    "name": "Copernicus Sentinel-1 GRD via CDSE Sentinel Hub (ice signal from pass-to-pass pattern correlation and VH rise)",
+                    "url": sentinel1.SH,
+                    "fetched": r_fetched,
+                    "method": "docs/week2-radar.md",
+                    **({"error": r_error} if r_error else {}),
+                },
                 "weather": {
                     "name": "FMI open data, daily mean air temperature (tday)",
                     "url": fmi.WFS,
@@ -113,11 +147,15 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4) -> dict:
             "satellite": sat.get(lake["id"], []),
             "stations": near,
             "weather": weather,
+            "radar": [
+                {k: p.get(k) for k in ("datetime", "date", "orbit", "corr", "fracVh3", "valid", "signal")}
+                for p in (radar or {}).get("passes", [])
+            ],
         }
         path = lake_dir / f"{lake['id']}.json"
         path.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
         summary["lakes"].append(lake_summary(lake, doc))
-        log(f"Wrote {path.relative_to(ROOT)}")
+        log(f"Wrote {path}")
 
     update_index(out_dir, season, start, end)
     return summary
@@ -137,6 +175,9 @@ def lake_summary(lake: dict, doc: dict) -> dict:
         "lastSatelliteView": latest,
         "lastStationReading": max((r["date"] for r in readings), default=None),
         "weatherDays": len(doc["weather"]["daily"]) if doc["weather"] else 0,
+        "radarPasses": len(doc["radar"]),
+        "lastRadarPass": doc["radar"][-1]["date"] if doc["radar"] else None,
+        "lastRadarIce": max((p["date"] for p in doc["radar"] if p["signal"]), default=None),
     }
 
 
@@ -154,13 +195,14 @@ def write_step_summary(summary: dict) -> None:
     lines = [
         f"### Lake data, season {summary['season']} ({summary['start']} – {summary['end']})",
         "",
-        "| Lake | Satellite days | Last satellite view | Last station reading | Weather days |",
-        "| --- | --- | --- | --- | --- |",
+        "| Lake | Satellite days | Last satellite view | Last station reading | Weather days | Radar passes | Last radar pass | Last radar ice signal |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for l in summary["lakes"]:
         lines.append(
             f"| {l['name']} | {l['satelliteDays']} | {l['lastSatelliteView'] or '—'} | "
-            f"{l['lastStationReading'] or '—'} | {l['weatherDays']} |"
+            f"{l['lastStationReading'] or '—'} | {l['weatherDays']} | {l['radarPasses']} | "
+            f"{l['lastRadarPass'] or '—'} | {l['lastRadarIce'] or '—'} |"
         )
     text = "\n".join(lines) + "\n"
     if target:
@@ -180,9 +222,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--until", type=date.fromisoformat, default=date.today(), help="last day (default today)")
     p.add_argument("--out", type=Path, default=DATA, help="data directory (default web/data)")
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--s1-cache", type=Path, help="cache directory for Sentinel-1 images (backfills, local runs)")
     args = p.parse_args(argv)
     season = args.season or season_of(args.until)
-    summary = build(season, args.until, args.out, args.workers)
+    summary = build(season, args.until, args.out, args.workers, args.s1_cache)
     write_step_summary(summary)
 
 

@@ -15,6 +15,8 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
 - **Satellite ice status** (open / partly frozen / frozen / no satellite view)
   from SYKE's daily VIIRS lake ice layer, with ice share, cloud share and data
   age, plus a 45-day timeline and "frozen since" when the satellite saw it.
+- **Radar ice signal** from Sentinel-1, which works in cloud and darkness:
+  "ice signal" or "no clear ice signal", never "open water".
 - **Measured ice thickness** at the nearest SYKE station, with its date,
   distance and "near shore" label.
 - **Air-temperature estimate**: freezing degree-days from FMI turned into a
@@ -52,6 +54,7 @@ to today. `--season 2025-26` builds a whole past season. Output:
   - `stations`: the two nearest active SYKE ice stations with their season
     readings (total, clear ice, slush, snow, "too weak to measure")
   - `weather`: daily mean air temperature from the nearest complete FMI station
+  - `radar`: every Sentinel-1 pass with its ice signal (see `docs/week2-radar.md`)
 - `web/data/seasons/index.json`: the seasons available and when each was built.
 
 The app derives status, timeline, "frozen since" and the thickness estimate
@@ -62,6 +65,10 @@ The closed 2025–26 season is committed as a backfill for validation. The
 current season is built fresh on every run and not committed. The run stops
 without publishing if more than half the satellite days fail, so the
 previous site stays up. Each run writes a per-lake summary to the job page.
+
+Radar needs the repository secrets `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`
+(a Copernicus Data Space OAuth client). Without them the run skips radar and
+records why. Locally, set the same environment variables.
 
 Scheduled workflows on GitHub pause after 60 days without repository activity.
 
@@ -82,6 +89,7 @@ tools/
 test/                 node --test unit tests
 docs/
   week1-findings.md   what the data spike found so far
+  week2-radar.md      radar ice signal: method, results, caveats
 ```
 
 To regenerate the lake masks (needs Python with `pillow` and `shapely`):
@@ -101,4 +109,5 @@ tests, builds the current season and publishes `web/` to GitHub Pages.
 - SYKE EO web map services, `EO_MR_VIIRS_LIE` lake ice extent
 - SYKE hydrology API (Hydrologiarajapinta), ice thickness stations
 - FMI open data, daily mean air temperature (CC BY 4.0)
+- Copernicus Sentinel-1 GRD via the Copernicus Data Space Ecosystem
 - Map © OpenStreetMap contributors

@@ -15,7 +15,28 @@ import {
   dateRangeBack,
   seasonStart,
   describeSatellite,
+  seasonOf,
+  timelineFromEntries,
+  ageText,
 } from "../web/js/ice-logic.js";
+
+test("seasonOf matches the pipeline's season labels", () => {
+  assert.equal(seasonOf("2026-11-28"), "2026-27");
+  assert.equal(seasonOf("2027-03-01"), "2026-27");
+  assert.equal(seasonOf("2026-08-31"), "2025-26");
+});
+
+test("timelineFromEntries maps file entries to statuses", () => {
+  const entries = [
+    { date: "2026-03-01", ice: 90, open: 0, cloud: 10, missing: 0, total: 100 },
+    { date: "2026-02-28", error: "HTTP 500" },
+  ];
+  const tl = timelineFromEntries(entries, ["2026-03-02", "2026-03-01", "2026-02-28"]);
+  assert.deepEqual(tl.map((d) => d.status), ["nodata", "frozen", "nodata"]);
+  assert.equal(tl[0].missingFile, true);
+  assert.equal(tl[2].error, "HTTP 500");
+  assert.equal(timelineFromEntries([], ["2026-03-01"], false)[0].status, "unsupported");
+});
 
 test("classifyPixel maps the SYKE palette", () => {
   assert.equal(classifyPixel(57, 184, 163, 255), "ice");
@@ -130,6 +151,9 @@ test("date helpers", () => {
   assert.deepEqual(dateRangeBack("2026-01-02", 3), ["2026-01-02", "2026-01-01", "2025-12-31"]);
   assert.equal(seasonStart("2026-11-28"), "2026-09-01");
   assert.equal(seasonStart("2027-03-01"), "2026-09-01");
+  assert.equal(seasonStart("2026-08-31"), "2025-09-01");
+  assert.equal(ageText("2026-01-20", "2026-01-20", "2026-11-28"), "same day");
+  assert.equal(ageText("2026-11-28", "2026-11-28", "2026-11-28"), "today");
 });
 
 test("describeSatellite uses honest wording", () => {

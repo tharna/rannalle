@@ -1,8 +1,13 @@
-name: Deploy web map to GitHub Pages
+name: Daily lake data and web map
 
+# Runs the data pipeline for the current ice season and publishes the web
+# map with fresh per-lake files. Daily, because the slowest sources (SYKE
+# satellite products) update once a day, published the next morning.
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "41 5 * * *" # 05:41 UTC = 07:41 Finnish winter time
   workflow_dispatch:
 
 permissions:
@@ -12,20 +17,31 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # Build and deploy run as separate jobs, as in GitHub's Pages template.
-# In one job, deploy-pages can query the artifact before the API lists it
-# ("No artifacts named github-pages were found").
+# In one job, deploy-pages can query the artifact before the API lists it.
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt
+      - name: Unit tests
+        run: |
+          npm test
+          python -m pytest -q pipeline/tests
+      - name: Fetch and clip lake data (current season)
+        run: python -m pipeline.build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

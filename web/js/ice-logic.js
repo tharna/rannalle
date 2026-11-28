@@ -185,12 +185,36 @@ export function dateRangeBack(end, count) {
 export function seasonStart(date) {
   const y = Number(date.slice(0, 4));
   const m = Number(date.slice(5, 7));
-  return `${m >= 8 ? y : y - 1}-09-01`;
+  return `${m >= 9 ? y : y - 1}-09-01`;
 }
 
-export function ageText(fromDate, today) {
-  const n = daysBetween(fromDate, today);
-  if (n <= 0) return "today";
+/** Ice season label, 1 Sept – 31 Aug: "2026-11-28" -> "2026-27". Matches pipeline/common.py. */
+export function seasonOf(date) {
+  const start = Number(seasonStart(date).slice(0, 4));
+  return `${start}-${String(start + 1).slice(2)}`;
+}
+
+/**
+ * Turn the pipeline's per-day satellite entries into day statuses for the
+ * given dates (newest first). Days missing from the files, or that failed to
+ * fetch, count as no view.
+ * entries: [{date, ice, open, cloud, missing, total} | {date, error}]
+ */
+export function timelineFromEntries(entries, dates, supported = true) {
+  const byDate = new Map(entries.map((e) => [e.date, e]));
+  return dates.map((date) => {
+    if (!supported) return { date, status: "unsupported" };
+    const e = byDate.get(date);
+    if (!e || e.error) return { date, status: "nodata", missingFile: !e, error: e?.error };
+    return { date, ...dayStatus(e), counts: e };
+  });
+}
+
+/** Age of a value relative to `ref`. Says "today" only when ref is the real
+ * today; in a replay it says "same day". */
+export function ageText(fromDate, ref, realToday = null) {
+  const n = daysBetween(fromDate, ref);
+  if (n <= 0) return realToday && ref !== realToday ? "same day" : "today";
   if (n === 1) return "1 day ago";
   return `${n} days ago`;
 }
@@ -214,7 +238,7 @@ export const STATUS_TEXT = {
 };
 
 /** One-line description in the plan's wording style. */
-export function describeSatellite(timeline, today) {
+export function describeSatellite(timeline, today, realToday = null) {
   const view = latestView(timeline);
   if (!timeline.length || timeline.every((d) => d.status === "unsupported")) {
     return "Not supported: the lake is too small for the satellite ice product.";
@@ -223,7 +247,7 @@ export function describeSatellite(timeline, today) {
     const oldest = sortDesc(timeline).at(-1)?.date;
     return `No satellite view since at least ${formatDate(oldest)}.`;
   }
-  const age = ageText(view.date, today);
+  const age = ageText(view.date, today, realToday);
   if (view.status === "frozen") {
     const run = continuousIceSince(timeline);
     const since = run ? `${run.atLeast ? "at least " : ""}since ${formatShortDate(run.since)}` : "";

@@ -4,12 +4,13 @@ Lake conditions PoC: one per-lake view that fuses satellite, station and
 weather data to answer "what is this lake like right now, and how sure are we?"
 It starts with ice, for five pilot lakes around Tampere and Hämeenlinna.
 
-This is **v0, the week 1 data spike** from the PoC plan: a client-only web map
-with no server or pipeline. The browser calls SYKE and FMI directly to prove the
-data. From week 2 a daily GitHub Action takes over and publishes one JSON file
-per lake.
+There is no server to run. A daily GitHub Action (`.github/workflows/pages.yml`)
+runs the Python pipeline in `pipeline/`, which fetches SYKE and FMI data, clips
+it to each pilot lake and writes one JSON file per lake per ice season. The
+workflow publishes those files with the web map on GitHub Pages, and the app
+reads them. Only the map's satellite imagery still comes from SYKE directly.
 
-## What v0 shows per lake
+## What it shows per lake
 
 - **Satellite ice status** (open / partly frozen / frozen / no satellite view)
   from SYKE's daily VIIRS lake ice layer, with ice share, cloud share and data
@@ -29,12 +30,40 @@ satellites see nothing in the low light, so the live view mostly says
 ## Run locally
 
 ```sh
+pip install -r pipeline/requirements.txt
+npm run data       # build the current season's lake files (about 30 s)
 npm start          # serves web/ at http://localhost:8000
-npm test           # unit tests for the status and estimate logic (Node 22+)
+npm test           # JS unit tests: status and estimate logic (Node 22+)
+npm run test:pipeline   # Python unit tests for the pipeline
 ```
 
-No build step and no dependencies: MapLibre GL is loaded from unpkg and the
+The web app has no build step: MapLibre GL is loaded from unpkg and the
 basemap is OpenStreetMap raster tiles.
+
+## Data pipeline
+
+`python -m pipeline.build` builds the season containing today, from 1 Sept up
+to today. `--season 2025-26` builds a whole past season. Output:
+
+- `web/data/seasons/<season>/<lake id>.json`: for one lake and season, raw
+  dated values, each source with its name, URL and fetch time:
+  - `satellite`: per day, counts of ice, open water, cloud and missing pixels
+    inside the lake mask, or the download error for that day
+  - `stations`: the two nearest active SYKE ice stations with their season
+    readings (total, clear ice, slush, snow, "too weak to measure")
+  - `weather`: daily mean air temperature from the nearest complete FMI station
+- `web/data/seasons/index.json`: the seasons available and when each was built.
+
+The app derives status, timeline, "frozen since" and the thickness estimate
+from these files with `web/js/ice-logic.js`. Any "as of" date can therefore be
+replayed from the same files.
+
+The closed 2025–26 season is committed as a backfill for validation. The
+current season is built fresh on every run and not committed. The run stops
+without publishing if more than half the satellite days fail, so the
+previous site stays up. Each run writes a per-lake summary to the job page.
+
+Scheduled workflows on GitHub pause after 60 days without repository activity.
 
 ## Layout
 
@@ -43,9 +72,11 @@ web/                  static site (GitHub Pages serves this folder)
   index.html
   css/style.css
   js/ice-logic.js     pure logic: pixel classes, status, timeline, FDD, wording
-  js/sources.js       SYKE WMS, SYKE hydrology OData, FMI WFS clients
+  js/sources.js       loads season files; SYKE WMS tile URL for the map
   js/app.js           map and lake panel
   data/lakes.json     pilot lake masks on the satellite grid (generated)
+  data/seasons/       per-lake season files (built by the pipeline)
+pipeline/             daily pipeline: SYKE ice, SYKE stations, FMI -> season files
 tools/
   build_lake_masks.py regenerates data/lakes.json from the SYKE ice layer
 test/                 node --test unit tests
@@ -61,8 +92,9 @@ python3 tools/build_lake_masks.py
 
 ## Deploy
 
-`.github/workflows/pages.yml` publishes `web/` to GitHub Pages on every push to
-`main`. Enable it once under Settings → Pages → Source: GitHub Actions.
+`.github/workflows/pages.yml` runs daily at 05:41 UTC, on every push to `main`
+and on demand (Actions → "Daily lake data and web map" → Run workflow). It
+tests, builds the current season and publishes `web/` to GitHub Pages.
 
 ## Data sources
 

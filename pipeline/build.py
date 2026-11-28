@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "web" / "data"
 SCHEMA = 1
 WATER_MAX_KM = 40  # show a water temperature site only if it is this close
+OBSERVER_MAX_KM = 30  # observer freeze-up / break-up sites within this distance
 
 
 def now_iso() -> str:
@@ -86,6 +87,15 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
         log(f"Water temperature sites failed: {err}")
     live = end >= date.today() - timedelta(days=1)
 
+    # SYKE observer freeze-up / break-up records near each lake.
+    ob_fetched, ob_error, ob_sites = now_iso(), None, []
+    try:
+        ob_sites = syke_hydro.active_observer_sites()
+    except Exception as err:
+        ob_error = str(err)
+        log(f"Observer sites failed: {err}")
+    ob_cache: dict[int, list] = {}
+
     s1 = sentinel1.CdseClient()
     season_open = until < season_bounds(season)[1]
     pages = os.environ.get("PAGES_BASE_URL", "").rstrip("/")
@@ -126,6 +136,20 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             except Exception as err:
                 wt_error = str(err)
                 log(f"Water temperature for {lake['id']} failed: {err}")
+
+        observers = []
+        for site in syke_hydro.nearest(ob_sites, lat, lon, 5) if ob_sites else []:
+            if site["distanceKm"] > OBSERVER_MAX_KM:
+                continue
+            if site["id"] not in ob_cache:
+                try:
+                    ob_cache[site["id"]] = syke_hydro.observer_events(site["id"], start, end)
+                except Exception as err:
+                    ob_error = str(err)
+                    ob_cache[site["id"]] = []
+            on_lake = bool(site["lake"]) and lake["name"].lower().startswith(site["lake"].lower().split(" ")[0])
+            for ev in ob_cache[site["id"]]:
+                observers.append({**ev, "site": site["name"], "lake": site["lake"], "distanceKm": site["distanceKm"], "onLake": on_lake})
 
         forecast, f_error = None, None
         if live:
@@ -198,6 +222,13 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                     "licence": "CC BY 4.0",
                     **({"error": f_error} if f_error else {}),
                 },
+                "observers": {
+                    "name": "SYKE hydrology API, observer freeze-up and break-up records (JaatJaanlahto)",
+                    "url": syke_hydro.ODATA,
+                    "fetched": ob_fetched,
+                    "maxDistanceKm": OBSERVER_MAX_KM,
+                    **({"error": ob_error} if ob_error else {}),
+                },
                 "water": {
                     "name": "SYKE hydrology API, surface water temperature",
                     "url": syke_hydro.ODATA,
@@ -218,6 +249,7 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             "weather": weather,
             "forecast": forecast,
             "water": water,
+            "observers": sorted(observers, key=lambda e: e["date"]),
             "reports": [
                 {k: r[k] for k in ("date", "datetime", "site", "lake", "url", "category", "thicknessCm", "text_fi", "text_en", "observer", "distanceKm", "onLake")}
                 for r in jarviwiki.reports_near(jw_reports, lake)

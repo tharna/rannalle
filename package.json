@@ -8,6 +8,7 @@
     "test": "node --test",
     "start": "python3 -m http.server 8000 --directory web",
     "data": "python3 -m pipeline.build",
-    "test:pipeline": "python3 -m pytest -q pipeline/tests"
+    "test:pipeline": "python3 -m pytest -q pipeline/tests",
+    "validate": "node validation/validate.mjs --write"
   }
 }

@@ -90,6 +90,8 @@ test/                 node --test unit tests
 docs/
   week1-findings.md   what the data spike found so far
   week2-radar.md      radar ice signal: method, results, caveats
+  validation-2025-26.md  winter 2025-26 against the success criteria (generated)
+validation/           replays a season through the app logic: npm run validate
 ```
 
 To regenerate the lake masks (needs Python with `pillow` and `shapely`):

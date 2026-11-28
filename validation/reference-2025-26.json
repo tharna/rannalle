@@ -1,0 +1,21 @@
+{
+  "source": "SYKE hydrology API (Hydrologiarajapinta 1.1), JaatJaanlahto: observer-reported freeze-up and break-up dates",
+  "url": "https://rajapinnat.ymparisto.fi/api/Hydrologiarajapinta/1.1/odata/JaatJaanlahto",
+  "fetched": "2026-11-28",
+  "codes": {
+    "29": "x5 whole view frozen",
+    "30": "x7 whole view permanently frozen",
+    "28": "b4 ice gone from whole view"
+  },
+  "sites": [
+    { "id": 322, "name": "Näsijärvi, Tampere", "lake": "nasijarvi", "frozen": "2026-01-05", "permanentlyFrozen": "2026-01-05", "iceGone": "2026-04-05" },
+    { "id": 321, "name": "Palovesi, Murole (northern Näsijärvi)", "lake": "nasijarvi", "frozen": "2025-12-31", "permanentlyFrozen": "2025-12-31", "iceGone": "2026-04-07" },
+    { "id": 306, "name": "Längelmävesi, Kaivanto (proxy, not a pilot lake)", "lake": null, "frozen": "2025-12-23", "permanentlyFrozen": "2025-12-31", "iceGone": "2026-04-07" }
+  ],
+  "proxy": {
+    "pyhajarvi-tampere": [322],
+    "vanajavesi": [306],
+    "mallasvesi": [306]
+  },
+  "notes": "Active sites on Pyhäjärvi (323), Vanajavesi (311) and Mallasvesi have been discontinued, so those lakes are compared with the nearest active site. Järvi-meriwiki citizen observations were not reachable (no API access yet)."
+}

@@ -2,10 +2,7 @@ import {
   ICE_CLASSES,
   STATUS_TEXT,
   latestView,
-  continuousIceSince,
-  lastOpenBefore,
-  freezingDegreeDays,
-  stefanRange,
+  thicknessEstimate,
   describeSatellite,
   describeRadar,
   dateRangeBack,
@@ -24,8 +21,6 @@ import { iceWmsTileUrl, loadSeasonIndex, loadLakeSeason } from "./sources.js";
 
 // How many days back the satellite timeline looks.
 const WINDOW_DAYS = 45;
-// A recent open-water view this fresh suppresses the thickness estimate.
-const OPEN_VIEW_BLOCKS_ESTIMATE_DAYS = 3;
 const JARVIWIKI_SEARCH = "https://www.jarviwiki.fi/index.php?search=";
 const JARVIWIKI_ICE_GUIDE = "https://www.jarviwiki.fi/wiki/J%C3%A4rviwiki:Ohje/N%C3%A4in_teet_havainnot/J%C3%A4%C3%A4tilanne";
 
@@ -346,28 +341,17 @@ function estimateCard(lake, files) {
   if (!weather) return `${head}<p class="error">No temperature data${wSrc?.error ? `: ${esc(wSrc.error)}` : ""}.</p>${src}`;
   const daily = weather.daily.filter((d) => d.date <= state.asOf);
 
-  const tl = state.timelines.get(lake.id) || [];
-  const view = latestView(tl);
-  if (view && view.status === "open" && daysBetween(view.date, state.asOf) <= OPEN_VIEW_BLOCKS_ESTIMATE_DAYS) {
-    return `${head}<p class="lead">No estimate: the satellite saw open water ${ageText(view.date, state.asOf, today)}.</p>${src}`;
+  const est = thicknessEstimate(state.timelines.get(lake.id) || [], daily, state.asOf);
+  if (est.kind === "open") {
+    return `${head}<p class="lead">No estimate: the satellite saw open water ${ageText(est.view.date, state.asOf, today)}.</p>${src}`;
   }
-
-  // Ice cannot be older than the last open-water view or the satellite freeze-up.
-  const run = continuousIceSince(tl);
-  const lastOpen = lastOpenBefore(tl, addDays(state.asOf, 1));
-  const air = freezingDegreeDays(daily);
-  let from = null;
-  let why = "";
-  if (run && !run.atLeast) {
-    from = run.since;
-    why = `since the satellite first saw continuous ice (${formatShortDate(run.since)})`;
-  } else if (lastOpen && air && lastOpen > air.start) {
-    from = addDays(lastOpen, 1);
-    why = `since the last satellite view of open water (${formatShortDate(lastOpen)})`;
-  }
-  const fdd = from ? freezingDegreeDays(daily, from) : air;
-  if (!from && fdd) why = `since the air started staying below 0 °C (${formatShortDate(fdd.start)})`;
-  const range = fdd && stefanRange(fdd.fdd);
+  if (est.kind === "none") return `${head}<p class="error">No temperature data for this date.</p>${src}`;
+  const { fdd, range } = est;
+  const why = {
+    "satellite-ice": `since the satellite first saw continuous ice (${formatShortDate(est.from)})`,
+    "last-open": `since the last satellite view of open water (${formatShortDate(addDays(est.from, -1))})`,
+    air: `since the air started staying below 0 °C (${formatShortDate(est.from)})`,
+  }[est.basis];
   const station = `FMI station ${Math.round(weather.distanceKm)} km from the lake centre, data to ${formatShortDate(fdd?.lastDate || state.asOf)}.`;
 
   if (!range) {

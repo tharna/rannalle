@@ -140,6 +140,46 @@ export function freezingDegreeDays(daily, from = null) {
   return { start, fdd: Math.max(0, fdd), lastDate: days[days.length - 1].date, days: days.length };
 }
 
+// A recent open-water view this fresh suppresses the thickness estimate.
+export const OPEN_VIEW_BLOCKS_ESTIMATE_DAYS = 3;
+
+/**
+ * The app's ice-thickness estimate for `asOf`.
+ * timeline: satellite day statuses for the window ending at asOf.
+ * daily: [{date, t}] air temperatures up to asOf.
+ * Returns {kind: "open" | "early" | "range" | "none", range, fdd, basis, from}.
+ * basis: "satellite-ice" (counting from the satellite's continuous ice),
+ * "last-open" (from the day after the last open-water view) or "air"
+ * (from when the air started staying below 0 °C). Ice cannot be older than
+ * the last open-water view or the satellite freeze-up.
+ */
+export function thicknessEstimate(timeline, daily, asOf) {
+  const view = latestView(timeline);
+  if (view && view.status === "open" && daysBetween(view.date, asOf) <= OPEN_VIEW_BLOCKS_ESTIMATE_DAYS) {
+    return { kind: "open", view };
+  }
+  const run = continuousIceSince(timeline);
+  const lastOpen = lastOpenBefore(timeline, addDays(asOf, 1));
+  const air = freezingDegreeDays(daily);
+  let from = null;
+  let basis = null;
+  if (run && !run.atLeast) {
+    from = run.since;
+    basis = "satellite-ice";
+  } else if (lastOpen && air && lastOpen > air.start) {
+    from = addDays(lastOpen, 1);
+    basis = "last-open";
+  }
+  const fdd = from ? freezingDegreeDays(daily, from) : air;
+  if (!fdd) return { kind: "none" };
+  if (!from) {
+    basis = "air";
+    from = fdd.start;
+  }
+  const range = stefanRange(fdd.fdd);
+  return { kind: range ? "range" : "early", range, fdd, basis, from };
+}
+
 /** Stefan's-law ice thickness range in cm, or null when too early. */
 export function stefanRange(fdd) {
   if (!Number.isFinite(fdd) || fdd < MIN_FDD_FOR_ESTIMATE) return null;

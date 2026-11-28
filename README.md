@@ -28,7 +28,8 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
   distance and "near shore" label.
 - **Air-temperature estimate**: freezing degree-days from FMI turned into a
   thickness range with Stefan's law. Always shown as a range, never as a fact.
-- **Community reports**: links out to Järvi-meriwiki to read and file reports.
+- **Reports from residents** within 30 km from Järvi-meriwiki, own lake first,
+  with links to read more and to file a report.
 - **Safety guidance** on every lake. The app never says ice is safe.
 
 Pick any past date in "Conditions as of" to replay it, for example
@@ -66,6 +67,9 @@ to today. `--season 2025-26` builds a whole past season. Output:
     readings (total, clear ice, slush, snow, "too weak to measure")
   - `weather`: daily mean air temperature from the nearest complete FMI station
   - `radar`: every Sentinel-1 pass with its ice signal (see `docs/week2-radar.md`)
+  - `reports`: Järvi-meriwiki ice reports within 30 km (date, site, lake,
+    category, thickness, text in Finnish and English, resident or official
+    observer, distance, whether it is on this lake)
 - `web/data/seasons/index.json`: the seasons available and when each was built.
 
 The app derives status, timeline, "frozen since" and the thickness estimate
@@ -126,4 +130,5 @@ tests, builds the current season and publishes `web/` to GitHub Pages.
 - SYKE hydrology API (Hydrologiarajapinta), ice thickness stations
 - FMI open data, daily mean air temperature (CC BY 4.0)
 - Copernicus Sentinel-1 GRD via the Copernicus Data Space Ecosystem
+- Järvi-meriwiki (SYKE) ice observations, CC BY 4.0
 - Map © OpenStreetMap contributors

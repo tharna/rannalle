@@ -17,7 +17,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import fmi, sentinel1, syke_hydro, syke_ice
+from . import fmi, jarviwiki, sentinel1, syke_hydro, syke_ice
 from .common import date_range, season_bounds, season_of
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,6 +59,15 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
 
     # Radar: incremental per lake; state lives next to the lake files and is
     # published with the site, so the next run can pick it up from there.
+    # Ice reports from Järvi-meriwiki: one nationwide query, split per lake.
+    jw_fetched, jw_error, jw_reports = now_iso(), None, []
+    try:
+        jw_reports = jarviwiki.season_reports(start, end)
+        log(f"Järvi-meriwiki: {len(jw_reports)} ice reports with coordinates")
+    except Exception as err:
+        jw_error = str(err)
+        log(f"Järvi-meriwiki failed: {err}")
+
     s1 = sentinel1.CdseClient()
     season_open = until < season_bounds(season)[1]
     pages = os.environ.get("PAGES_BASE_URL", "").rstrip("/")
@@ -136,6 +145,14 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                     "method": "docs/week2-radar.md",
                     **({"error": r_error} if r_error else {}),
                 },
+                "reports": {
+                    "name": "Järvi-meriwiki ice observations (SYKE), public and official observers",
+                    "url": "https://www.jarviwiki.fi/",
+                    "fetched": jw_fetched,
+                    "licence": "CC BY 4.0",
+                    "radiusKm": jarviwiki.RADIUS_KM,
+                    **({"error": jw_error} if jw_error else {}),
+                },
                 "weather": {
                     "name": "FMI open data, daily mean air temperature (tday)",
                     "url": fmi.WFS,
@@ -147,6 +164,10 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             "satellite": sat.get(lake["id"], []),
             "stations": near,
             "weather": weather,
+            "reports": [
+                {k: r[k] for k in ("date", "datetime", "site", "lake", "url", "category", "thicknessCm", "text_fi", "text_en", "observer", "distanceKm", "onLake")}
+                for r in jarviwiki.reports_near(jw_reports, lake)
+            ],
             "radar": [
                 {k: p.get(k) for k in ("datetime", "date", "orbit", "corr", "fracVh3", "valid", "signal")}
                 for p in (radar or {}).get("passes", [])
@@ -178,6 +199,8 @@ def lake_summary(lake: dict, doc: dict) -> dict:
         "radarPasses": len(doc["radar"]),
         "lastRadarPass": doc["radar"][-1]["date"] if doc["radar"] else None,
         "lastRadarIce": max((p["date"] for p in doc["radar"] if p["signal"]), default=None),
+        "reports": len(doc["reports"]),
+        "reportsOnLake": sum(r["onLake"] for r in doc["reports"]),
     }
 
 
@@ -195,14 +218,14 @@ def write_step_summary(summary: dict) -> None:
     lines = [
         f"### Lake data, season {summary['season']} ({summary['start']} – {summary['end']})",
         "",
-        "| Lake | Satellite days | Last satellite view | Last station reading | Weather days | Radar passes | Last radar pass | Last radar ice signal |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Lake | Satellite days | Last satellite view | Last station reading | Weather days | Radar passes | Last radar pass | Last radar ice signal | Reports within 30 km (on lake) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for l in summary["lakes"]:
         lines.append(
             f"| {l['name']} | {l['satelliteDays']} | {l['lastSatelliteView'] or '—'} | "
             f"{l['lastStationReading'] or '—'} | {l['weatherDays']} | {l['radarPasses']} | "
-            f"{l['lastRadarPass'] or '—'} | {l['lastRadarIce'] or '—'} |"
+            f"{l['lastRadarPass'] or '—'} | {l['lastRadarIce'] or '—'} | {l['reports']} ({l['reportsOnLake']}) |"
         )
     text = "\n".join(lines) + "\n"
     if target:

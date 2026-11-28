@@ -403,6 +403,19 @@ export function lakeOverview({ timeline = [], radarPasses = [], supported = true
   return { status, basis, view, radar, model, station, supported };
 }
 
+/**
+ * Recent Järvi-meriwiki reports for the as-of date: residents' reports only
+ * (official observer sites repeat the station readings shown elsewhere),
+ * from the last `days` days, reports on the lake itself first, then newest.
+ */
+export function recentReports(reports, asOf, { days = 30, limit = 6 } = {}) {
+  const from = addDays(asOf, -days);
+  return reports
+    .filter((r) => r.observer === "public" && r.date <= asOf && r.date > from)
+    .sort((a, b) => (a.onLake !== b.onLake ? (a.onLake ? -1 : 1) : a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .slice(0, limit);
+}
+
 function sortDesc(timeline) {
   return [...timeline].sort((a, b) => cmp(b.date, a.date));
 }

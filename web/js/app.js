@@ -234,6 +234,7 @@ function estimateFor(lake) {
     observers: files?.current?.observers || [],
     reports: allReports(lake),
     asOf: state.asOf,
+    lakeName: lake.name,
   });
 }
 
@@ -513,7 +514,13 @@ function freezeCard(lake, files) {
   const e = params.error;
   const n = [
     t("freeze.estimate"),
-    `${params.calibration === "site" ? t("freeze.calSite", { site: siteName(params.site) }) : t("freeze.calGeneral")} ${t("freeze.error", { mae: e.mae, pct: pct(e.within7) })}`,
+    `${
+      params.calibration === "site"
+        ? t("freeze.calSite", { site: params.siteName || siteName(params.site) })
+        : params.calibration === "depth"
+          ? t("freeze.calDepth", { depth: params.meanDepthM })
+          : t("freeze.calGeneral")
+    } ${t("freeze.error", { mae: e.mae, pct: pct(e.within7) })}`,
   ];
   let lead;
   if (est.date) {

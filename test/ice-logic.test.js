@@ -371,3 +371,16 @@ test("combinedEstimate weighs evidence for and against", () => {
   assert.equal(c.score, 0.5);
   assert.equal(c.level, "uncertain");
 });
+
+test("combinedEstimate: one report per lake, at most three lakes; other-lake station counts half", () => {
+  const base = { view: null, radar: { latest: null }, station: null, model: null };
+  const r = (date, lake, category) => ({ date, lake, category, onLake: false, observer: "public" });
+  const reports = [r("2026-01-18", "A", "solid-ice"), r("2026-01-19", "A", "no-ice"), r("2026-01-19", "B", "solid-ice"), r("2026-01-17", "C", "solid-ice"), r("2026-01-16", "D", "solid-ice")];
+  const c = combinedEstimate({ overview: base, reports, asOf: "2026-01-20" });
+  assert.equal(c.evidence.length, 3);
+  assert.deepEqual(c.evidence.map((e) => e.lake).sort(), ["A", "B", "C"]);
+  assert.equal(c.score, 0.5); // A: no-ice -0.5, B +0.5, C +0.5
+  const st = { name: "Iisvesi, Suonenjoki", lake: "Iisvesi", reading: { date: "2026-01-10", total: 15 } };
+  assert.equal(combinedEstimate({ overview: { ...base, station: st }, asOf: "2026-01-15", lakeName: "Kallavesi (Kuopio)" }).score, 0.8); // 0.75, rounded to one decimal
+  assert.equal(combinedEstimate({ overview: { ...base, station: { ...st, lake: "Kallavesi" } }, asOf: "2026-01-15", lakeName: "Kallavesi (Kuopio)" }).score, 1.5);
+});

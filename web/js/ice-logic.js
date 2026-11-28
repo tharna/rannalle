@@ -450,7 +450,7 @@ export function recentReports(reports, asOf, { days = 30, limit = 6 } = {}) {
  * Levels: observed-frozen, very-likely-frozen, likely-frozen, uncertain,
  * likely-open, observed-open, unknown.
  */
-export function combinedEstimate({ overview, observers = [], reports = [], asOf }) {
+export function combinedEstimate({ overview, observers = [], reports = [], asOf, lakeName = "" }) {
   const ev = [];
   const age = (d) => daysBetween(d, asOf);
   const add = (source, weight, date, extra = {}) => ev.push({ source, weight, date, direct: Math.abs(weight) >= 3, ...extra });
@@ -476,14 +476,25 @@ export function combinedEstimate({ overview, observers = [], reports = [], asOf 
   const st = overview.station;
   if (st && age(st.reading.date) <= 14) {
     const ice = st.reading.total > 0 || st.reading.weak;
-    add("station", ice ? 1.5 : -1.5, st.reading.date, { reading: st.reading, name: st.name });
+    // A station on another lake counts half.
+    const sameLake = st.lake && lakeName.toLowerCase().startsWith(st.lake.toLowerCase());
+    add("station", (ice ? 1 : -1) * (sameLake ? 1.5 : 0.75), st.reading.date, { reading: st.reading, name: st.name, sameLake });
   }
 
   const iceWords = { "solid-ice": 1, "ice-cover-begins": 1, freezing: 0.5, "no-ice": -1, "ice-free": -1, "break-up": -0.5 };
+  // Residents' reports: only the latest per lake, and at most three lakes,
+  // so one busy group of observers cannot outvote everything else.
+  const latestPerLake = new Map();
   for (const rep of reports) {
     if (rep.observer !== "public" || rep.date > asOf || age(rep.date) > 10 || !(rep.category in iceWords)) continue;
-    add("report", iceWords[rep.category] * (rep.onLake ? 1 : 0.5), rep.date, { category: rep.category, lake: rep.lake, onLake: rep.onLake });
+    const key = rep.onLake ? "\u0000this" : rep.lake;
+    const prev = latestPerLake.get(key);
+    if (!prev || rep.date > prev.date) latestPerLake.set(key, rep);
   }
+  [...latestPerLake.values()]
+    .sort((a, b) => (a.onLake !== b.onLake ? (a.onLake ? -1 : 1) : a.date < b.date ? 1 : -1))
+    .slice(0, 3)
+    .forEach((rep) => add("report", iceWords[rep.category] * (rep.onLake ? 1 : 0.5), rep.date, { category: rep.category, lake: rep.lake, onLake: rep.onLake }));
 
   const m = overview.model;
   if (m && !m.contradicted) {

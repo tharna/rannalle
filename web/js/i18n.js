@@ -169,6 +169,7 @@ const M = {
     "freeze.estimate": "An estimate from air temperatures, not an observation. It says nothing about whether the ice holds.",
     "freeze.calSite": ({ site }) => `Calibrated on the ${site} observer site.`,
     "freeze.calGeneral": "General calibration from the observed lakes nearby; this lake has no long observer record.",
+    "freeze.calDepth": ({ depth }) => `Calibrated from lakes across Finland by mean depth (this lake: ${depth} m); it has no long observer record of its own.`,
     "freeze.error": ({ mae, pct }) => `Mean error ${mae} days; within a week in ${pct}% of past winters.`,
 
     // Station card
@@ -395,6 +396,7 @@ const M = {
     "freeze.estimate": "Arvio ilman lämpötilasta, ei havainto. Se ei kerro mitään siitä, kantaako jää.",
     "freeze.calSite": ({ site }) => `Kalibroitu havaintopaikan ${site} tiedoilla.`,
     "freeze.calGeneral": "Yleinen kalibrointi lähijärvien havainnoista; tällä järvellä ei ole pitkää havaintosarjaa.",
+    "freeze.calDepth": ({ depth }) => `Kalibroitu koko Suomen järvistä keskisyvyyden mukaan (tämä järvi: ${String(depth).replace(".", ",")} m); omaa pitkää havaintosarjaa ei ole.`,
     "freeze.error": ({ mae, pct }) => `Keskivirhe ${String(mae).replace(".", ",")} päivää; viikon sisällä ${pct} %:ssa aiemmista talvista.`,
 
     "station.title": "Mitattu jään paksuus (lähin SYKEn mittauspaikka)",

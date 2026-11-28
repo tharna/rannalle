@@ -2,7 +2,9 @@
 
 Lake conditions PoC: one per-lake view that fuses satellite, station and
 weather data to answer "what is this lake like right now, and how sure are we?"
-It starts with ice, for five pilot lakes around Tampere and Hämeenlinna.
+It starts with ice, for ten pilot lakes: five around Tampere and Hämeenlinna,
+plus Saimaa (Lappeenranta), Puruvesi, southern Päijänne, Kallavesi and
+Pielinen (Nurmes).
 
 There is no server to run. A daily GitHub Action (`.github/workflows/pages.yml`)
 runs the Python pipeline in `pipeline/`, which fetches SYKE and FMI data, clips
@@ -12,10 +14,12 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
 
 ## What it shows per lake
 
-- **Right now**: one summary line from the freshest direct evidence (a
-  satellite view up to 3 days old, else a radar ice signal up to 6 days old,
-  else the freeze-over model), with the latest fact from every source and its
-  age underneath.
+- **Right now**: a combined estimate of whether the lake is frozen
+  (observed frozen, very likely / likely frozen, uncertain, likely open,
+  observed open), weighing every recent source by age and distance: satellite,
+  SYKE observers on the lake, radar, ice stations, resident reports and the
+  freeze-over model. The evidence for ice and for open water is listed under
+  it, and all latest facts sit behind "All latest data".
 
 - **Satellite ice status** (open / partly frozen / frozen / no satellite view)
   from SYKE's daily VIIRS lake ice layer, with ice share, cloud share and data
@@ -23,9 +27,12 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
 - **Radar ice signal** from Sentinel-1, which works in cloud and darkness:
   "ice signal" or "no clear ice signal", never "open water".
 - **Freeze-over estimate** from air temperatures, calibrated per lake on SYKE
-  observer records since 1990 and shown as a likely date window.
+  observer records since 1990 (or, for lakes without a long record, from
+  their mean depth) and shown as a likely date window.
   Before freeze-over it is also run on FMI's 9-day forecast. The latest
   water temperature nearby is shown while it is measured (until late autumn).
+- **SYKE observer records**: "frozen" and "ice gone" dates from SYKE's
+  freeze-up / break-up observers within 30 km, own lake first.
 - **Measured ice thickness** at the nearest SYKE station, with its date,
   distance and "near shore" label.
 - **Air-temperature estimate**: freezing degree-days from FMI turned into a
@@ -76,6 +83,8 @@ to today. `--season 2025-26` builds a whole past season. Output:
   - `reports`: Järvi-meriwiki ice reports within 30 km (date, site, lake,
     category, thickness, text in Finnish and English, resident or official
     observer, distance, whether it is on this lake)
+  - `observers`: SYKE observer freeze-up and break-up events within 30 km
+    (date, event, site, lake, distance, whether it is on this lake)
 - `web/data/seasons/index.json`: the seasons available and when each was built.
 
 The app derives status, timeline, "frozen since" and the thickness estimate
@@ -90,6 +99,12 @@ previous site stays up. Each run writes a per-lake summary to the job page.
 Radar needs the repository secrets `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`
 (a Copernicus Data Space OAuth client). Without them the run skips radar and
 records why. Locally, set the same environment variables.
+
+The freeze-over model's parameters (`web/data/freezeup-model.json`) come from
+`validation/freezeup_calibration.py`; results, and the inputs tested and
+rejected (water temperature, lake area, wind), are in `docs/freezeup-model.md`.
+`npm run validate` compares winter 2025–26 with the observer records and
+writes `docs/validation-2025-26.md`.
 
 Scheduled workflows on GitHub pause after 60 days without repository activity.
 
@@ -133,7 +148,9 @@ tests, builds the current season and publishes `web/` to GitHub Pages.
 ## Data sources
 
 - SYKE EO web map services, `EO_MR_VIIRS_LIE` lake ice extent
-- SYKE hydrology API (Hydrologiarajapinta), ice thickness stations
+- SYKE hydrology API (Hydrologiarajapinta): ice thickness stations, water
+  temperature, freeze-up and break-up observers
+- SYKE lake register API (Järvirajapinta): lake depth and area
 - FMI open data, daily mean air temperature (CC BY 4.0)
 - Copernicus Sentinel-1 GRD via the Copernicus Data Space Ecosystem
 - Järvi-meriwiki (SYKE) ice observations, CC BY 4.0

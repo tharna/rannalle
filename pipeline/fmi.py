@@ -13,13 +13,13 @@ NS = {"BsWfs": "http://xml.fmi.fi/schema/wfs/2.0", "gml": "http://www.opengis.ne
 CHUNK_DAYS = 120  # keep each request well inside FMI's time-span limit
 
 
-def _fetch(lat: float, lon: float, start: date, end: date) -> dict[tuple[float, float], dict[str, float]]:
+def _fetch(lat: float, lon: float, start: date, end: date, scale: float = 1) -> dict[tuple[float, float], dict[str, float]]:
     params = {
         "service": "WFS",
         "version": "2.0.0",
         "request": "getFeature",
         "storedquery_id": "fmi::observations::weather::daily::simple",
-        "bbox": ",".join(f"{v:.3f}" for v in (lon - 0.45, lat - 0.25, lon + 0.45, lat + 0.25)),
+        "bbox": ",".join(f"{v:.3f}" for v in (lon - 0.45 * scale, lat - 0.25 * scale, lon + 0.45 * scale, lat + 0.25 * scale)),
         "starttime": f"{start.isoformat()}T00:00:00Z",
         "endtime": f"{end.isoformat()}T00:00:00Z",
         "parameters": "tday",
@@ -49,12 +49,21 @@ def parse(xml_bytes: bytes) -> dict[tuple[float, float], dict[str, float]]:
 
 def daily_temps(lat: float, lon: float, start: date, end: date) -> dict | None:
     """Nearest station with >= 80% of days present:
-    {lat, lon, distanceKm, daily: [{date, t}]} (t is null when missing)."""
+    {lat, lon, distanceKm, daily: [{date, t}]} (t is null when missing).
+    Widens the search box (x2, x3) when no complete station is near."""
+    for scale in (1, 2, 3):
+        best = _nearest_complete(lat, lon, start, end, scale)
+        if best:
+            return best
+    return None
+
+
+def _nearest_complete(lat: float, lon: float, start: date, end: date, scale: float) -> dict | None:
     merged: dict[tuple[float, float], dict[str, float]] = {}
     chunk_start = start
     while chunk_start <= end:
         chunk_end = min(end, chunk_start + timedelta(days=CHUNK_DAYS - 1))
-        for pos, series in _fetch(lat, lon, chunk_start, chunk_end).items():
+        for pos, series in _fetch(lat, lon, chunk_start, chunk_end, scale).items():
             merged.setdefault(pos, {}).update(series)
         chunk_start = chunk_end + timedelta(days=1)
 

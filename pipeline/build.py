@@ -24,15 +24,18 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "web" / "data"
 SCHEMA = 1
 WATER_MAX_KM = 40  # show a water temperature site only if it is this close
+OBSERVER_MAX_KM = 30  # observer freeze-up / break-up sites within this distance
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: Path | None = None) -> dict:
+def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: Path | None = None, radar_lakes: set | None = None) -> dict:
     masks = json.loads((DATA / "lakes.json").read_text(encoding="utf-8"))
-    grid, lakes = masks["grid"], masks["lakes"]
+    lakes = masks["lakes"]
+    grids = masks.get("grids") or {"tampere": masks["grid"]}
+    region_of = lambda lake: lake.get("region", "tampere")  # noqa: E731
     start, end = season_bounds(season)
     end = min(end, until)
     if end < start:
@@ -42,7 +45,12 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
 
     # Satellite: one region image per day, counted per lake.
     sat_fetched = now_iso()
-    sat = syke_ice.lake_days(grid, lakes, days, workers=workers)
+    # One WMS image per map region per day, counted per lake.
+    sat = {}
+    for region_id, grid in grids.items():
+        members = [l for l in lakes if region_of(l) == region_id]
+        if members:
+            sat.update(syke_ice.lake_days(grid, members, days, workers=workers))
     failed_days = {d["date"] for series in sat.values() for d in series if "error" in d}
     log(f"Satellite: {len(days) - len(failed_days)}/{len(days)} days fetched")
     if len(failed_days) > len(days) / 2:
@@ -78,6 +86,15 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
         wt_error = str(err)
         log(f"Water temperature sites failed: {err}")
     live = end >= date.today() - timedelta(days=1)
+
+    # SYKE observer freeze-up / break-up records near each lake.
+    ob_fetched, ob_error, ob_sites = now_iso(), None, []
+    try:
+        ob_sites = syke_hydro.active_observer_sites()
+    except Exception as err:
+        ob_error = str(err)
+        log(f"Observer sites failed: {err}")
+    ob_cache: dict[int, list] = {}
 
     s1 = sentinel1.CdseClient()
     season_open = until < season_bounds(season)[1]
@@ -120,6 +137,20 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                 wt_error = str(err)
                 log(f"Water temperature for {lake['id']} failed: {err}")
 
+        observers = []
+        for site in syke_hydro.nearest(ob_sites, lat, lon, 5) if ob_sites else []:
+            if site["distanceKm"] > OBSERVER_MAX_KM:
+                continue
+            if site["id"] not in ob_cache:
+                try:
+                    ob_cache[site["id"]] = syke_hydro.observer_events(site["id"], start, end)
+                except Exception as err:
+                    ob_error = str(err)
+                    ob_cache[site["id"]] = []
+            on_lake = bool(site["lake"]) and lake["name"].lower().startswith(site["lake"].lower().split(" ")[0])
+            for ev in ob_cache[site["id"]]:
+                observers.append({**ev, "site": site["name"], "lake": site["lake"], "distanceKm": site["distanceKm"], "onLake": on_lake})
+
         forecast, f_error = None, None
         if live:
             try:
@@ -133,12 +164,14 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             r_error = "Lake is not in the satellite lake mask"
         elif not s1.configured:
             r_error = "CDSE credentials not configured"
+        elif radar_lakes is not None and lake["id"] not in radar_lakes:
+            r_error = "Radar not computed for this lake in this run"
         else:
             local = lake_dir / "radar" / f"{lake['id']}.json"
             remote = f"{pages}/data/seasons/{season}/radar/{lake['id']}.json" if pages else None
             old = sentinel1.load_state(local, remote)
             try:
-                radar = sentinel1.update_lake(s1, lake, grid, start, end, old, s1_cache, log)
+                radar = sentinel1.update_lake(s1, lake, grids[region_of(lake)], start, end, old, s1_cache, log)
             except Exception as err:
                 r_error = str(err)
                 log(f"Radar for {lake['id']} failed: {err}")
@@ -189,6 +222,13 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                     "licence": "CC BY 4.0",
                     **({"error": f_error} if f_error else {}),
                 },
+                "observers": {
+                    "name": "SYKE hydrology API, observer freeze-up and break-up records (JaatJaanlahto)",
+                    "url": syke_hydro.ODATA,
+                    "fetched": ob_fetched,
+                    "maxDistanceKm": OBSERVER_MAX_KM,
+                    **({"error": ob_error} if ob_error else {}),
+                },
                 "water": {
                     "name": "SYKE hydrology API, surface water temperature",
                     "url": syke_hydro.ODATA,
@@ -209,6 +249,7 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
             "weather": weather,
             "forecast": forecast,
             "water": water,
+            "observers": sorted(observers, key=lambda e: e["date"]),
             "reports": [
                 {k: r[k] for k in ("date", "datetime", "site", "lake", "url", "category", "thicknessCm", "text_fi", "text_en", "observer", "distanceKm", "onLake")}
                 for r in jarviwiki.reports_near(jw_reports, lake)
@@ -291,9 +332,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, default=DATA, help="data directory (default web/data)")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--s1-cache", type=Path, help="cache directory for Sentinel-1 images (backfills, local runs)")
+    p.add_argument("--radar-lakes", help="comma-separated lake ids to compute radar for (default: all)")
     args = p.parse_args(argv)
     season = args.season or season_of(args.until)
-    summary = build(season, args.until, args.out, args.workers, args.s1_cache)
+    radar_lakes = set(args.radar_lakes.split(",")) if args.radar_lakes else None
+    summary = build(season, args.until, args.out, args.workers, args.s1_cache, radar_lakes)
     write_step_summary(summary)
 
 

@@ -122,3 +122,44 @@ def water_temperatures(site_id: int, start: date, end: date) -> list[dict]:
         except (TypeError, ValueError):
             continue
     return out
+
+
+# JaatJaanlahto event codes (Lippu_id) from SYKE observers.
+OBSERVER_EVENTS = {29: "frozen", 30: "frozen-permanent", 27: "ice-gone-open-water", 28: "ice-gone"}
+
+
+def active_observer_sites() -> list[dict]:
+    """Active freeze-up / break-up observer sites (Suure_Id 10)."""
+    rows = _odata(
+        "Paikka",
+        {"$filter": "Suure_Id eq 10 and Tila_Id eq 1", "$select": "Paikka_Id,Nimi,JarviNimi,KoordLat,KoordLong"},
+    )
+    out = []
+    for p in rows:
+        lat, lon = parse_dms(p.get("KoordLat")), parse_dms(p.get("KoordLong"))
+        if lat == lat and lon == lon:
+            out.append(
+                {
+                    "id": p["Paikka_Id"],
+                    "name": p["Nimi"].strip(),
+                    "lake": re.sub(r"\s*\(.*$", "", p.get("JarviNimi") or "").strip(),
+                    "lat": round(lat, 5),
+                    "lon": round(lon, 5),
+                }
+            )
+    return out
+
+
+def observer_events(site_id: int, start: date, end: date) -> list[dict]:
+    """[{date, event}] for one observer site, oldest first."""
+    rows = _odata(
+        "JaatJaanlahto",
+        {
+            "$filter": (
+                f"Paikka_Id eq {int(site_id)} and Arvo ge datetime'{start.isoformat()}T00:00:00'"
+                f" and Arvo le datetime'{end.isoformat()}T23:59:59'"
+            )
+        },
+    )
+    out = [{"date": r["Arvo"][:10], "event": OBSERVER_EVENTS[r["Lippu_id"]]} for r in rows if r.get("Lippu_id") in OBSERVER_EVENTS]
+    return sorted(out, key=lambda e: e["date"])

@@ -204,6 +204,12 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .chip.model-frozen { background: var(--st-frozen); outline: 1.5px dashed var(--st-open); outline-offset: -1.5px; }
 .chip.model-now { background: transparent; color: var(--text); outline: 1.5px dashed var(--st-open); outline-offset: -1.5px; }
 .chip.model-open { background: transparent; color: var(--text); outline: 1.5px dashed var(--muted); outline-offset: -1.5px; }
+.chip.observed-frozen { background: var(--st-frozen); }
+.chip.very-likely-frozen { background: var(--st-frozen); outline: 1.5px dashed var(--st-open); outline-offset: -1.5px; }
+.chip.likely-frozen { background: transparent; color: var(--text); outline: 1.5px dashed var(--st-partly); outline-offset: -1.5px; }
+.chip.uncertain { background: var(--st-nodata); color: var(--text); }
+.chip.likely-open { background: transparent; color: var(--text); outline: 1.5px dashed var(--st-open); outline-offset: -1.5px; }
+.chip.observed-open { background: var(--st-open); color: #fff; }
 .chip.loading { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
 
 .detail { border-top: 1px solid var(--border); padding-top: 0.75rem; }
@@ -246,6 +252,9 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .summary .lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
 .summary .facts { margin: 0.4rem 0 0; padding-left: 1.1rem; font-size: 0.86rem; }
 .summary .facts li { margin: 0.15rem 0; }
+.summary .ev-head { margin: 0.5rem 0 0; font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.summary .all-data { margin-top: 0.5rem; font-size: 0.85rem; }
+.summary .all-data summary { cursor: pointer; color: var(--accent); }
 .summary .never { margin: 0.5rem 0 0; font-size: 0.82rem; font-weight: 600; color: var(--warn-text); }
 .reports { margin: 0.3rem 0 0.4rem; padding-left: 1.1rem; font-size: 0.85rem; }
 .reports li { margin: 0.2rem 0; }

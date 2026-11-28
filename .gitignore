@@ -6,3 +6,6 @@ __pycache__/
 # (python -m pipeline.build). Closed seasons are committed as backfills.
 web/data/seasons/*/
 !web/data/seasons/2025-26/
+
+# Calibration download cache
+validation/.cache/

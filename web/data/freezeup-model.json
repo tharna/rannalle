@@ -3,13 +3,18 @@
   "method": "docs/freezeup-model.md",
   "reference": "SYKE JaatJaanlahto code 29 (whole view frozen)",
   "trainingWinters": "1990-2024",
+  "depthModel": {
+    "b": 2,
+    "k0": 45.6,
+    "k1": 6.06
+  },
   "lakes": {
     "nasijarvi": {
       "b": 3,
       "K": 210,
       "calibration": "site",
       "site": 322,
-      "note": "Calibrated on the Näsijärvi, Tampere observer site.",
+      "siteName": "Näsijärvi, Tampere",
       "error": {
         "n": 32,
         "mae": 7.5,
@@ -19,49 +24,120 @@
         "p90": 10
       }
     },
+    "saimaa-lappeenranta": {
+      "b": 1,
+      "K": 95,
+      "calibration": "site",
+      "site": 262,
+      "siteName": "Saimaa, Lauritsala",
+      "error": {
+        "n": 34,
+        "mae": 9.2,
+        "within3": 0.44,
+        "within7": 0.74,
+        "p10": -19,
+        "p90": 6
+      }
+    },
+    "paijanne-south": {
+      "b": 4,
+      "K": 235,
+      "calibration": "site",
+      "site": 289,
+      "siteName": "Päijänne, Vääksy",
+      "error": {
+        "n": 32,
+        "mae": 8.0,
+        "within3": 0.28,
+        "within7": 0.59,
+        "p10": -13,
+        "p90": 9
+      }
+    },
+    "kallavesi": {
+      "b": 2,
+      "K": 160,
+      "calibration": "site",
+      "site": 253,
+      "siteName": "Kallavesi, Kuopio",
+      "error": {
+        "n": 35,
+        "mae": 6.4,
+        "within3": 0.49,
+        "within7": 0.74,
+        "p10": -12,
+        "p90": 7
+      }
+    },
+    "pielinen-nurmes": {
+      "b": 2,
+      "K": 120,
+      "calibration": "site",
+      "site": 243,
+      "siteName": "Pielinen, Nurmes",
+      "error": {
+        "n": 35,
+        "mae": 9.0,
+        "within3": 0.34,
+        "within7": 0.66,
+        "p10": -23,
+        "p90": 12
+      }
+    },
     "pyhajarvi-tampere": {
       "b": 2,
-      "K": 105,
-      "calibration": "general",
-      "site": null,
-      "note": "General calibration; the Pyhäjärvi site has too few winters.",
+      "K": 80,
+      "calibration": "depth",
+      "meanDepthM": 5.5,
       "error": {
-        "n": 165,
-        "mae": 9.6,
-        "within3": 0.36,
-        "within7": 0.61,
+        "n": 1824,
+        "mae": 8.6,
+        "within3": 0.41,
+        "within7": 0.63,
         "p10": -14,
-        "p90": 18
+        "p90": 14
       }
     },
     "vanajavesi": {
       "b": 2,
-      "K": 105,
-      "calibration": "general",
-      "site": null,
-      "note": "General calibration; the Vanajavesi site has too few winters.",
+      "K": 90,
+      "calibration": "depth",
+      "meanDepthM": 7.7,
       "error": {
-        "n": 165,
-        "mae": 9.6,
-        "within3": 0.36,
-        "within7": 0.61,
+        "n": 1824,
+        "mae": 8.6,
+        "within3": 0.41,
+        "within7": 0.63,
         "p10": -14,
-        "p90": 18
+        "p90": 14
       }
     },
     "mallasvesi": {
       "b": 2,
-      "K": 105,
-      "calibration": "general",
-      "site": null,
-      "note": "General calibration; no observer site on Mallasvesi.",
+      "K": 85,
+      "calibration": "depth",
+      "meanDepthM": 6.8,
       "error": {
-        "n": 165,
-        "mae": 9.6,
-        "within3": 0.36,
-        "within7": 0.61,
+        "n": 1824,
+        "mae": 8.6,
+        "within3": 0.41,
+        "within7": 0.63,
         "p10": -14,
-        "p90": 18
+        "p90": 14
+      }
+    },
+    "puruvesi": {
+      "b": 2,
+      "K": 100,
+      "calibration": "depth",
+      "meanDepthM": 8.8,
+      "error": {
+        "n": 1824,
+        "mae": 8.6,
+        "within3": 0.41,
+        "within7": 0.63,
+        "p10": -14,
+        "p90": 14
       }
     },
     "iidesjarvi": null

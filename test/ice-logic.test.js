@@ -26,6 +26,7 @@ import {
   recentReports,
   freezeUpProjection,
   latestWaterTemp,
+  combinedEstimate,
 } from "../web/js/ice-logic.js";
 
 test("describeRadar: latest pass up to as-of, never says open water", () => {
@@ -332,4 +333,54 @@ test("latestWaterTemp: recent reading only", () => {
   assert.equal(latestWaterTemp(water, "2026-11-28").t, 0.7);
   assert.equal(latestWaterTemp(water, "2026-11-25").t, 1.9);
   assert.equal(latestWaterTemp(water, "2026-12-20"), null);
+});
+
+test("combinedEstimate weighs evidence for and against", () => {
+  const base = { view: null, radar: { latest: null }, station: null, model: null };
+  const asOf = "2026-01-20";
+  // nothing known
+  assert.equal(combinedEstimate({ overview: base, asOf }).level, "unknown");
+  // observer saw the lake frozen over: observed
+  let c = combinedEstimate({ overview: base, observers: [{ date: "2026-01-05", event: "frozen", onLake: true }], asOf });
+  assert.equal(c.level, "observed-frozen");
+  // radar ice signal + model past its window: very likely
+  c = combinedEstimate({
+    overview: { ...base, radar: { latest: { date: "2026-01-18", signal: true } }, model: { date: "2026-01-05", phase: "frozen", contradicted: false } },
+    asOf,
+  });
+  assert.equal(c.level, "very-likely-frozen");
+  assert.equal(c.score, 3);
+  // model only: likely at most
+  c = combinedEstimate({ overview: { ...base, model: { date: "2026-01-05", phase: "frozen", contradicted: false } }, asOf });
+  assert.equal(c.level, "likely-frozen");
+  // model not far along: likely open
+  c = combinedEstimate({ overview: { ...base, model: { date: null, progress: 0.2, contradicted: false } }, asOf });
+  assert.equal(c.level, "likely-open");
+  // fresh satellite open view outweighs a model: observed open
+  c = combinedEstimate({
+    overview: { ...base, view: { date: "2026-01-19", status: "open" }, model: { date: "2026-01-05", phase: "frozen", contradicted: false } },
+    asOf,
+  });
+  // -3 + 1 = -2: the fresh open view wins, but the disagreeing model keeps it short of "observed"
+  assert.equal(c.level, "likely-open");
+  // ice gone reported by the observer, nothing else
+  c = combinedEstimate({ overview: base, observers: [{ date: "2026-01-02", event: "frozen", onLake: true }, { date: "2026-01-15", event: "ice-gone", onLake: true }], asOf });
+  assert.equal(c.level, "observed-open");
+  // resident report on another lake counts half
+  c = combinedEstimate({ overview: base, reports: [{ date: "2026-01-18", category: "solid-ice", onLake: false, observer: "public" }], asOf });
+  assert.equal(c.score, 0.5);
+  assert.equal(c.level, "uncertain");
+});
+
+test("combinedEstimate: one report per lake, at most three lakes; other-lake station counts half", () => {
+  const base = { view: null, radar: { latest: null }, station: null, model: null };
+  const r = (date, lake, category) => ({ date, lake, category, onLake: false, observer: "public" });
+  const reports = [r("2026-01-18", "A", "solid-ice"), r("2026-01-19", "A", "no-ice"), r("2026-01-19", "B", "solid-ice"), r("2026-01-17", "C", "solid-ice"), r("2026-01-16", "D", "solid-ice")];
+  const c = combinedEstimate({ overview: base, reports, asOf: "2026-01-20" });
+  assert.equal(c.evidence.length, 3);
+  assert.deepEqual(c.evidence.map((e) => e.lake).sort(), ["A", "B", "C"]);
+  assert.equal(c.score, 0.5); // A: no-ice -0.5, B +0.5, C +0.5
+  const st = { name: "Iisvesi, Suonenjoki", lake: "Iisvesi", reading: { date: "2026-01-10", total: 15 } };
+  assert.equal(combinedEstimate({ overview: { ...base, station: st }, asOf: "2026-01-15", lakeName: "Kallavesi (Kuopio)" }).score, 0.8); // 0.75, rounded to one decimal
+  assert.equal(combinedEstimate({ overview: { ...base, station: { ...st, lake: "Kallavesi" } }, asOf: "2026-01-15", lakeName: "Kallavesi (Kuopio)" }).score, 1.5);
 });

@@ -8,6 +8,7 @@ import {
   recentReports,
   freezeUpProjection,
   latestWaterTemp,
+  combinedEstimate,
   describeSatellite,
   describeRadar,
   dateRangeBack,
@@ -226,6 +227,40 @@ function overviewFor(lake) {
 
 const age = (date) => ageText(date, state.asOf, today);
 
+function estimateFor(lake) {
+  const files = state.files.get(lake.id);
+  return combinedEstimate({
+    overview: overviewFor(lake),
+    observers: files?.current?.observers || [],
+    reports: allReports(lake),
+    asOf: state.asOf,
+    lakeName: lake.name,
+  });
+}
+
+/** One evidence line. */
+function evidenceText(e) {
+  const p = { date: formatShortDate(e.date), age: age(e.date) };
+  switch (e.source) {
+    case "satellite":
+      return t("ev.satellite", { ...p, status: statusText(e.status) });
+    case "observer":
+      return t("ev.observer", { ...p, event: t(`event.${e.event}`), site: e.site });
+    case "radar":
+      return t("ev.radar", p);
+    case "station":
+      return t("ev.station", { ...p, value: stationValue(e.reading), name: e.name });
+    case "report":
+      return t("ev.report", { ...p, what: t(`cat.${e.category}`), lake: e.onLake ? t("community.thisLake") : e.lake });
+    case "model":
+      return e.phase === "frozen" || e.phase === "now"
+        ? t(`ev.model.${e.phase}`, { date: formatShortDate(e.date) })
+        : t("ev.model.notYet", { pct: pct(e.progress) });
+    default:
+      return e.source;
+  }
+}
+
 /** Headline sentence for an overview. */
 function headline(o) {
   switch (o.basis) {
@@ -279,6 +314,8 @@ function facts(o, lake) {
   if (proj) out.push(projectionText(proj));
   const w = latestWaterTemp(files?.current?.water, state.asOf);
   if (w) out.push(t("sum.fact.water", { t: w.t, date: formatShortDate(w.date), age: age(w.date), site: w.site, km: km(w.distanceKm) }));
+  const lastObs = (files?.current?.observers || []).filter((e) => e.date <= state.asOf).at(-1);
+  if (lastObs) out.push(t("sum.fact.observer", { event: t(`event.${lastObs.event}`), site: lastObs.site, km: km(lastObs.distanceKm), date: formatShortDate(lastObs.date), age: age(lastObs.date) }));
   const report = recentReports(allReports(lake), state.asOf, { days: REPORT_DAYS, limit: 1 })[0];
   if (report) out.push(t("sum.fact.report", reportParams(report)));
   const first = (state.files.get(lake.id)?.current?.stations || [])[0];
@@ -300,12 +337,12 @@ function renderList() {
       let line = t("loading");
       if (state.loaded) {
         const o = overviewFor(lake);
-        status = o.status;
+        status = lake.runs.length || o.station ? estimateFor(lake).level : "unsupported";
         line = headline(o);
       }
       return `<li><button type="button" class="lake-btn" data-lake="${esc(lake.id)}" aria-pressed="${lake.id === state.selected}">
         <span class="name">${esc(lake.name)}</span>
-        <span class="chip ${status}">${esc(statusText(status))}</span>
+        <span class="chip ${status}">${esc(status === "loading" || status === "unsupported" ? statusText(status) : t(`level.${status}`))}</span>
         <span class="line">${esc(line)}</span>
       </button></li>`;
     })
@@ -362,10 +399,21 @@ const loadingCard = (title, src = "") => card(title, `<p class="note">${esc(t("l
 function summaryCard(lake) {
   if (!state.loaded) return loadingCard(t("sum.title"));
   const o = overviewFor(lake);
+  const c = estimateFor(lake);
+  const list = (items) => `<ul class="facts">${items.map((e) => `<li>${esc(evidenceText(e))}</li>`).join("")}</ul>`;
+  const pro = c.evidence.filter((e) => e.weight > 0);
+  const con = c.evidence.filter((e) => e.weight < 0);
+  const evidence = c.evidence.length
+    ? `${pro.length ? `<p class="ev-head">${esc(t("sum.for"))}</p>${list(pro)}` : ""}${con.length ? `<p class="ev-head">${esc(t("sum.against"))}</p>${list(con)}` : ""}`
+    : `<p class="note">${esc(t("sum.noEvidence"))}</p>`;
   return card(
     t("sum.title"),
-    `<p class="lead"><span class="chip ${o.status}">${esc(statusText(o.status))}</span> ${esc(headline(o))}</p>
-    <ul class="facts">${facts(o, lake).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    `<p class="lead"><span class="chip ${c.level}">${esc(t(`level.${c.level}`))}</span></p>
+    ${evidence}
+    <details class="all-data"><summary>${esc(t("sum.allData"))}</summary>
+      <p class="note">${esc(headline(o))}</p>
+      <ul class="facts">${facts(o, lake).map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    </details>
     <p class="never">${esc(t("sum.never"))}</p>`,
     " summary",
   );
@@ -466,7 +514,13 @@ function freezeCard(lake, files) {
   const e = params.error;
   const n = [
     t("freeze.estimate"),
-    `${params.calibration === "site" ? t("freeze.calSite", { site: siteName(params.site) }) : t("freeze.calGeneral")} ${t("freeze.error", { mae: e.mae, pct: pct(e.within7) })}`,
+    `${
+      params.calibration === "site"
+        ? t("freeze.calSite", { site: params.siteName || siteName(params.site) })
+        : params.calibration === "depth"
+          ? t("freeze.calDepth", { depth: params.meanDepthM })
+          : t("freeze.calGeneral")
+    } ${t("freeze.error", { mae: e.mae, pct: pct(e.within7) })}`,
   ];
   let lead;
   if (est.date) {
@@ -594,8 +648,8 @@ function initMap() {
   }
   map = new maplibregl.Map({
     container: "map",
-    center: [23.95, 61.4],
-    zoom: 8.3,
+    center: [26.5, 62.2],
+    zoom: 5.6,
     attributionControl: { compact: true },
     style: {
       version: 8,
@@ -647,6 +701,14 @@ function initMap() {
       map.on("click", layer, (e) => selectLake(e.features[0].properties.id));
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+    }
+    // Frame every lake (unless a lake is selected, then frame that one).
+    const sel = state.lakes.find((l) => l.id === state.selected);
+    if (sel) map.jumpTo({ center: [sel.center[1], sel.center[0]], zoom: sel.runs.length ? 9.5 : 13 });
+    else {
+      const lons = state.lakes.map((l) => l.center[1]);
+      const lats = state.lakes.map((l) => l.center[0]);
+      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, duration: 0 });
     }
     updateMapStatus();
     setMapDate(state.mapDate);

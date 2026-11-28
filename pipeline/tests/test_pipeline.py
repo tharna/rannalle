@@ -56,7 +56,7 @@ def test_fmi_parse():
 
 
 def test_fmi_daily_temps_picks_nearest_complete(monkeypatch):
-    def fake_fetch(lat, lon, start, end):
+    def fake_fetch(lat, lon, start, end, scale=1):
         days = [d.isoformat() for d in date_range(start, end)]
         return {
             (61.0, 24.0): {d: -1.0 for d in days},  # near, complete
@@ -82,3 +82,16 @@ def test_station_readings_grouped_by_date(monkeypatch):
     assert [x["date"] for x in r] == ["2026-03-30", "2026-01-30", "2026-01-20"]
     assert r[0] == {"date": "2026-03-30", "weak": True}
     assert r[1] == {"date": "2026-01-30", "total": 31, "snow": 3}
+
+
+def test_fmi_daily_temps_widens_search(monkeypatch):
+    calls = []
+
+    def fake_fetch(lat, lon, start, end, scale=1):
+        calls.append(scale)
+        days = [d.isoformat() for d in date_range(start, end)]
+        return {} if scale < 2 else {(61.5, 25.0): {d: -1.0 for d in days}}
+
+    monkeypatch.setattr(fmi, "_fetch", fake_fetch)
+    r = fmi.daily_temps(61.2, 25.5, date(2026, 11, 1), date(2026, 11, 5))
+    assert r is not None and calls == [1, 2]

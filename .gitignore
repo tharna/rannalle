@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+.pytest_cache/
+
+# The current season's lake files are built by the daily workflow
+# (python -m pipeline.build). Closed seasons are committed as backfills.
+web/data/seasons/*/
+!web/data/seasons/2025-26/

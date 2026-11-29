@@ -33,7 +33,8 @@ const WINDOW_DAYS = 45;
 const REPORT_DAYS = 30;
 const JARVIWIKI_SEARCH = "https://www.jarviwiki.fi/index.php?search=";
 const jarviwikiUrl = (title) => `https://www.jarviwiki.fi/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%2F/g, "/")}`;
-const JARVIWIKI_ICE_GUIDE = "https://www.jarviwiki.fi/wiki/J%C3%A4rviwiki:Ohje/N%C3%A4in_teet_havainnot/J%C3%A4%C3%A4tilanne";
+// Järvi-meriwiki's observation tool (works on phones, no install).
+const JARVIWIKI_REPORT = "https://www.jarviwiki.fi/havaintolahetti/";
 const DOCS = "https://github.com/tharna/rannalle/blob/main/docs/";
 
 const todayLocal = () => {
@@ -826,7 +827,7 @@ function communityCard(lake) {
     t("community.title"),
     `${notes([t("community.note", { km: radius, days: REPORT_DAYS })])}${failed}${items}
     <a class="btn" href="${lake.jarviwiki ? esc(jarviwikiUrl(lake.jarviwiki)) : `${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}`}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
-    <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>
+    <a class="btn primary" href="${JARVIWIKI_REPORT}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>
     <p class="src">${esc(t("community.src"))}</p>`,
   );
 }

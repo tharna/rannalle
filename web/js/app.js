@@ -42,6 +42,22 @@ const todayLocal = () => {
 const params = new URLSearchParams(location.search);
 const today = todayLocal();
 
+// Map layers: the app's own estimate per lake, SYKE's VIIRS lake ice, NASA's
+// daily true-colour satellite image, or the base map only.
+const MAP_LAYERS = ["estimate", "ice", "truecolor", "none"];
+const LEVEL_COLORS = {
+  "observed-frozen": "#cfe3f6",
+  "very-likely-frozen": "#cfe3f6",
+  "likely-frozen": "#9fc0e0",
+  uncertain: "#b9c0c9",
+  "likely-open": "#4f7cab",
+  "observed-open": "#2c5a88",
+};
+// NASA GIBS: daily VIIRS true-colour mosaic, public, no key.
+const gibsUrl = (date) =>
+  `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
+
+
 const state = {
   asOf: null,
   dates: [],
@@ -53,6 +69,7 @@ const state = {
   loaded: false,
   selected: params.get("lake"),
   mapDate: null,
+  mapLayer: "estimate",
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -101,9 +118,7 @@ init().catch((err) => {
 });
 
 async function init() {
-  $("#legend-items").innerHTML = ICE_CLASSES.map(
-    (c) => `<li><span class="swatch" style="background:rgb(${c.rgb.join(",")})"></span>${esc(t(c.labelKey))}</li>`,
-  ).join("");
+  initLayerPicker();
 
   const [masks, index, freezeModel] = await Promise.all([
     fetch("data/lakes.json").then((r) => r.json()),
@@ -124,9 +139,18 @@ async function init() {
   if (first && state.asOf < first) state.asOf = first;
   state.dates = dateRangeBack(state.asOf, WINDOW_DAYS);
   state.mapDate = addDays(state.asOf, -1);
+  renderLegend();
 
   const asofInput = $("#asof");
   asofInput.value = state.asOf;
+  const todayBtn = $("#asof-today");
+  const latest = last && last < today ? last : today;
+  todayBtn.disabled = state.asOf === latest;
+  todayBtn.addEventListener("click", () => {
+    const p = new URLSearchParams(location.search);
+    p.delete("date");
+    location.search = p.toString();
+  });
   if (first) asofInput.min = first;
   if (last) asofInput.max = last;
   asofInput.addEventListener("change", () => {
@@ -700,6 +724,52 @@ function safetyCard() {
 
 let map = null;
 
+function storedLayer() {
+  try {
+    return localStorage.getItem("rannalle.layer");
+  } catch {
+    return null;
+  }
+}
+
+function initLayerPicker() {
+  const wanted = params.get("layer") || storedLayer();
+  state.mapLayer = MAP_LAYERS.includes(wanted) ? wanted : "estimate";
+  const sel = $("#map-layer");
+  sel.innerHTML = MAP_LAYERS.map((l) => `<option value="${l}"${l === state.mapLayer ? " selected" : ""}>${esc(t(`map.layer.${l}`))}</option>`).join("");
+  sel.addEventListener("change", () => {
+    state.mapLayer = sel.value;
+    try {
+      localStorage.setItem("rannalle.layer", sel.value);
+    } catch {
+      /* private mode */
+    }
+    applyMapLayer();
+  });
+  renderLegend();
+}
+
+function renderLegend() {
+  const l = state.mapLayer;
+  $("#legend-title").textContent = t(`map.layer.${l}`);
+  let items = [];
+  if (l === "estimate") items = Object.entries(LEVEL_COLORS).filter(([k]) => k !== "very-likely-frozen").map(([k, c]) => [c, t(`level.${k}`)]);
+  if (l === "ice") items = ICE_CLASSES.map((c) => [`rgb(${c.rgb.join(",")})`, t(c.labelKey)]);
+  $("#legend-items").innerHTML = items.map(([c, label]) => `<li><span class="swatch" style="background:${c}"></span>${esc(label)}</li>`).join("");
+  $("#legend-note").textContent = t(`map.note.${l}`, { date: formatDate(state.asOf || today) });
+  $("#map-date").hidden = !(l === "ice" || l === "truecolor");
+}
+
+function applyMapLayer() {
+  renderLegend();
+  if (!map?.getLayer?.("ice")) return;
+  map.setLayoutProperty("ice", "visibility", state.mapLayer === "ice" ? "visible" : "none");
+  map.setLayoutProperty("truecolor", "visibility", state.mapLayer === "truecolor" ? "visible" : "none");
+  map.setPaintProperty("lakes-fill", "fill-opacity", state.mapLayer === "estimate" ? 0.75 : 0);
+  updateMapStatus();
+  setMapDate(state.mapDate);
+}
+
 function initMap() {
   if (!window.maplibregl) {
     $("#map").innerHTML = `<p class="error" style="margin:1rem">${esc(t("map.failed"))}</p>`;
@@ -729,6 +799,14 @@ function initMap() {
   map.on("load", () => {
     map.addSource("ice", { type: "raster", tiles: [iceWmsTileUrl(state.mapDate)], tileSize: 256, attribution: "Lake ice: SYKE" });
     map.addLayer({ id: "ice", type: "raster", source: "ice", paint: { "raster-opacity": 0.85, "raster-fade-duration": 0 } });
+    map.addSource("truecolor", {
+      type: "raster",
+      tiles: [gibsUrl(state.mapDate)],
+      tileSize: 256,
+      maxzoom: 9,
+      attribution: "Imagery: NASA EOSDIS GIBS (VIIRS true colour)",
+    });
+    map.addLayer({ id: "truecolor", type: "raster", source: "truecolor", layout: { visibility: "none" }, paint: { "raster-fade-duration": 0 } }, "ice");
 
     const outlines = {
       type: "FeatureCollection",
@@ -742,7 +820,8 @@ function initMap() {
     };
     map.addSource("lakes", { type: "geojson", data: outlines, promoteId: "id" });
     map.addSource("small-lakes", { type: "geojson", data: points });
-    map.addLayer({ id: "lakes-fill", type: "fill", source: "lakes", paint: { "fill-color": "#000", "fill-opacity": 0 } });
+    const levelColor = ["match", ["coalesce", ["feature-state", "level"], "unknown"], ...Object.entries(LEVEL_COLORS).flat(), "rgba(0,0,0,0)"];
+    map.addLayer({ id: "lakes-fill", type: "fill", source: "lakes", paint: { "fill-color": levelColor, "fill-opacity": 0 } });
     map.addLayer({
       id: "lakes-line",
       type: "line",
@@ -753,7 +832,7 @@ function initMap() {
       id: "small-lakes",
       type: "circle",
       source: "small-lakes",
-      paint: { "circle-radius": 7, "circle-color": "#ece7f3", "circle-stroke-color": "#1f5d99", "circle-stroke-width": 2 },
+      paint: { "circle-radius": 7, "circle-color": ["coalesce", ["get", "color"], "#ece7f3"], "circle-stroke-color": "#1f5d99", "circle-stroke-width": 2 },
     });
 
     for (const layer of ["lakes-fill", "small-lakes"]) {
@@ -770,7 +849,7 @@ function initMap() {
       map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, duration: 0 });
     }
     updateMapStatus();
-    setMapDate(state.mapDate);
+    applyMapLayer();
   });
 
   $("#map-prev").addEventListener("click", () => setMapDate(addDays(state.mapDate, -1)));
@@ -784,11 +863,22 @@ function setMapDate(date) {
   $("#map-next").disabled = date >= state.asOf;
   const src = map?.getSource?.("ice");
   if (src) src.setTiles([iceWmsTileUrl(date)]);
+  const tc = map?.getSource?.("truecolor");
+  if (tc) tc.setTiles([gibsUrl(date)]);
 }
 
 function updateMapStatus() {
   if (!map || !map.getSource("lakes")) return;
+  const points = [];
   for (const l of state.lakes) {
-    if (l.outline) map.setFeatureState({ source: "lakes", id: l.id }, { selected: l.id === state.selected });
+    const level = state.loaded ? estimateFor(l).level : "unknown";
+    if (l.outline) map.setFeatureState({ source: "lakes", id: l.id }, { selected: l.id === state.selected, level });
+    else
+      points.push({
+        type: "Feature",
+        properties: { id: l.id, name: l.name, ...(state.mapLayer === "estimate" && LEVEL_COLORS[level] ? { color: LEVEL_COLORS[level] } : {}) },
+        geometry: { type: "Point", coordinates: [l.center[1], l.center[0]] },
+      });
   }
+  map.getSource("small-lakes")?.setData({ type: "FeatureCollection", features: points });
 }

@@ -78,6 +78,7 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   padding: 0.05rem 0.5rem;
 }
 .controls { display: flex; align-items: center; gap: 0.75rem; }
+.lang:disabled { opacity: 0.5; cursor: default; }
 .lang {
   font: inherit;
   font-size: 0.8rem;
@@ -108,10 +109,32 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   padding: 0 16px 16px;
 }
 
-.map-date {
+.map-tools {
   position: absolute;
   top: 10px;
   left: 10px;
+  right: 60px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.map-tools > * { pointer-events: auto; }
+.map-layer select {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+  max-width: 100%;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.map-date[hidden] { display: none; }
+.map-date {
   display: flex;
   align-items: center;
   gap: 0.4rem;

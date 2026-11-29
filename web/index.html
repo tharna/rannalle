@@ -18,6 +18,7 @@
           <span data-i18n="app.asof"></span>
           <input type="date" id="asof" />
         </label>
+        <button type="button" id="asof-today" class="lang" data-i18n="app.today"></button>
         <button type="button" id="lang-switch" class="lang"></button>
       </div>
     </header>
@@ -25,15 +26,20 @@
     <main class="layout">
       <section class="map-wrap" aria-label="Map">
         <div id="map"></div>
-        <div class="map-date" aria-live="polite">
-          <button type="button" id="map-prev" data-i18n-aria="map.prev">‹</button>
-          <span><span data-i18n="map.layer"></span>: <strong id="map-date-label">…</strong></span>
-          <button type="button" id="map-next" data-i18n-aria="map.next">›</button>
+        <div class="map-tools">
+          <label class="map-layer"><span class="sr-only" data-i18n="map.choose"></span>
+            <select id="map-layer"></select>
+          </label>
+          <div class="map-date" id="map-date" aria-live="polite">
+            <button type="button" id="map-prev" data-i18n-aria="map.prev">‹</button>
+            <strong id="map-date-label">…</strong>
+            <button type="button" id="map-next" data-i18n-aria="map.next">›</button>
+          </div>
         </div>
         <details class="legend" open>
-          <summary data-i18n="map.layer"></summary>
+          <summary id="legend-title"></summary>
           <ul id="legend-items"></ul>
-          <p class="fine" data-i18n="map.legendNote"></p>
+          <p class="fine" id="legend-note"></p>
         </details>
       </section>
 

@@ -391,6 +391,15 @@ export function describeRadar(passes, asOf, realToday = null) {
   return { latest, lastSignal, lead };
 }
 
+/**
+ * Sentinel-2 passes up to the as-of date: the latest pass and the latest view
+ * (a pass that is not cloud). passes: [{date, clear, ice, water, green, status}].
+ */
+export function describeSentinel2(passes, asOf) {
+  const upTo = (passes || []).filter((p) => p.date <= asOf).sort((a, b) => (a.date < b.date ? 1 : -1));
+  return { latest: upTo[0] ?? null, view: upTo.find((p) => p.status !== "cloud") ?? null, count: upTo.length };
+}
+
 // A satellite view or radar pass counts as current for this many days.
 export const OPTICAL_FRESH_DAYS = 3;
 export const RADAR_FRESH_DAYS = 6;
@@ -407,9 +416,10 @@ export const RADAR_FRESH_DAYS = 6;
  * input: {timeline, radarPasses, supported, freeze: {est, params} | null,
  *         stations: [{name, distanceKm, readings}], asOf, realToday}
  */
-export function lakeOverview({ timeline = [], radarPasses = [], supported = true, freeze = null, stations = [], asOf, realToday = null }) {
+export function lakeOverview({ timeline = [], radarPasses = [], sentinel2 = [], supported = true, freeze = null, stations = [], asOf, realToday = null }) {
   const view = latestView(timeline);
   const radar = describeRadar(radarPasses, asOf, realToday);
+  const s2 = describeSentinel2(sentinel2, asOf).view;
   const age = (d) => daysBetween(d, asOf);
 
   let model = null;
@@ -436,7 +446,11 @@ export function lakeOverview({ timeline = [], radarPasses = [], supported = true
 
   let status = "unknown";
   let basis = "none";
-  if (view && age(view.date) <= OPTICAL_FRESH_DAYS) {
+  const s2Fresh = s2 && ["frozen", "open"].includes(s2.status) && age(s2.date) <= OPTICAL_FRESH_DAYS;
+  if (s2Fresh && !(view && age(view.date) <= OPTICAL_FRESH_DAYS && view.date > s2.date)) {
+    status = s2.status;
+    basis = "sentinel2";
+  } else if (view && age(view.date) <= OPTICAL_FRESH_DAYS) {
     status = view.status;
     basis = "satellite";
   } else if (radar.latest?.signal && age(radar.latest.date) <= RADAR_FRESH_DAYS) {
@@ -448,7 +462,7 @@ export function lakeOverview({ timeline = [], radarPasses = [], supported = true
   } else if (!supported) {
     status = "unsupported";
   }
-  return { status, basis, view, radar, model, station, supported };
+  return { status, basis, view, s2, radar, model, station, supported };
 }
 
 /**
@@ -489,6 +503,10 @@ export const ESTIMATE_MODEL = {
     modelFrozen: 2.28,
     modelNow: 0.72,
     modelNotYet: -3.4,
+    sentinel2FreshIce: 5.5,
+    sentinel2FreshOpen: -3,
+    sentinel2OlderIce: 3,
+    sentinel2OlderOpen: -1.5,
     observerFrozen: 6,
     observerGone: -6,
   },
@@ -532,6 +550,13 @@ export function combinedEstimate({ overview, observers = [], reports = [], asOf,
     const ice = v.status === "frozen";
     if (age(v.date) <= OPTICAL_FRESH_DAYS) add("satellite", ice ? "satelliteFreshIce" : "satelliteFreshOpen", 1, v.date, { status: v.status }, true);
     else if (age(v.date) <= 14) add("satellite", ice ? "satelliteOlderIce" : "satelliteOlderOpen", 1, v.date, { status: v.status });
+  }
+
+  const s = overview.s2;
+  if (s && (s.status === "frozen" || s.status === "open")) {
+    const ice = s.status === "frozen";
+    if (age(s.date) <= OPTICAL_FRESH_DAYS) add("sentinel2", ice ? "sentinel2FreshIce" : "sentinel2FreshOpen", 1, s.date, { status: s.status }, true);
+    else if (age(s.date) <= 14) add("sentinel2", ice ? "sentinel2OlderIce" : "sentinel2OlderOpen", 1, s.date, { status: s.status });
   }
 
   // Observers on this lake: the latest event this season decides.

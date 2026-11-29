@@ -17,7 +17,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import fmi, jarviwiki, sentinel1, syke_hydro, syke_ice
+from . import fmi, jarviwiki, sentinel1, sentinel2, syke_hydro, syke_ice
 from .common import date_range, season_bounds, season_of
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -187,6 +187,21 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                 local.parent.mkdir(parents=True, exist_ok=True)
                 local.write_text(json.dumps({"lakeId": lake["id"], "season": season, "updated": now_iso(), **radar}, separators=(",", ":")) + "\n", encoding="utf-8")
 
+        s2_passes, s2_error, s2_fetched = [], None, now_iso()
+        if not lake["runs"]:
+            s2_error = "Lake is not in the satellite lake mask"
+        elif not s1.configured:
+            s2_error = "CDSE credentials not configured"
+        else:
+            prev = sentinel1.load_state(lake_dir / f"{lake['id']}.json", f"{pages}/data/seasons/{season}/{lake['id']}.json" if pages else None)
+            old_s2 = (prev or {}).get("sentinel2") or []
+            try:
+                s2_passes = sentinel2.update_lake(s1, lake, grids[region_of(lake)], start, end, old_s2, s1_cache and s1_cache.parent / "s2", log)
+            except Exception as err:
+                s2_error = str(err)
+                log(f"Sentinel-2 for {lake['id']} failed: {err}")
+                s2_passes = old_s2
+
         doc = {
             "schema": SCHEMA,
             "lakeId": lake["id"],
@@ -214,6 +229,13 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                     "fetched": r_fetched,
                     "method": "docs/week2-radar.md",
                     **({"error": r_error} if r_error else {}),
+                },
+                "sentinel2": {
+                    "name": "Copernicus Sentinel-2 L2A scene classification via CDSE Sentinel Hub (lake shares of clear, snow/ice and water pixels)",
+                    "url": sentinel1.SH,
+                    "fetched": s2_fetched,
+                    "method": "docs/sentinel2-test-2025-26.md",
+                    **({"error": s2_error} if s2_error else {}),
                 },
                 "reports": {
                     "name": "Järvi-meriwiki ice observations (SYKE), public and official observers",
@@ -273,6 +295,7 @@ def build(season: str, until: date, out_dir: Path, workers: int = 4, s1_cache: P
                 {k: p.get(k) for k in ("datetime", "date", "orbit", "corr", "fracVh3", "valid", "signal")}
                 for p in (radar or {}).get("passes", [])
             ],
+            "sentinel2": s2_passes,
         }
         path = lake_dir / f"{lake['id']}.json"
         path.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
@@ -298,6 +321,7 @@ def lake_summary(lake: dict, doc: dict) -> dict:
         "lastStationReading": max((r["date"] for r in readings), default=None),
         "weatherDays": len(doc["weather"]["daily"]) if doc["weather"] else 0,
         "radarPasses": len(doc["radar"]),
+        "sentinel2Views": sum(1 for p in doc.get("sentinel2") or [] if p["status"] != "cloud"),
         "lastRadarPass": doc["radar"][-1]["date"] if doc["radar"] else None,
         "lastRadarIce": max((p["date"] for p in doc["radar"] if p["signal"]), default=None),
         "reports": len(doc["reports"]),
@@ -319,14 +343,14 @@ def write_step_summary(summary: dict) -> None:
     lines = [
         f"### Lake data, season {summary['season']} ({summary['start']} – {summary['end']})",
         "",
-        "| Lake | Satellite days | Last satellite view | Last station reading | Weather days | Radar passes | Last radar pass | Last radar ice signal | Reports within 30 km (on lake) |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Lake | Satellite days | Last satellite view | Last station reading | Weather days | Radar passes | Last radar pass | Last radar ice signal | Sentinel-2 views | Reports within 30 km (on lake) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for l in summary["lakes"]:
         lines.append(
             f"| {l['name']} | {l['satelliteDays']} | {l['lastSatelliteView'] or '—'} | "
             f"{l['lastStationReading'] or '—'} | {l['weatherDays']} | {l['radarPasses']} | "
-            f"{l['lastRadarPass'] or '—'} | {l['lastRadarIce'] or '—'} | {l['reports']} ({l['reportsOnLake']}) |"
+            f"{l['lastRadarPass'] or '—'} | {l['lastRadarIce'] or '—'} | {l['sentinel2Views']} | {l['reports']} ({l['reportsOnLake']}) |"
         )
     text = "\n".join(lines) + "\n"
     if target:

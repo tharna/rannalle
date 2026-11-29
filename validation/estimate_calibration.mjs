@@ -72,6 +72,7 @@ for (const dir of dirs) {
       const overview = lakeOverview({
         timeline: tl,
         radarPasses: f.radar || [],
+        sentinel2: f.sentinel2 || [],
         supported: lake.runs.length > 0,
         freeze: est ? { est, params } : null,
         stations: f.stations || [],
@@ -92,7 +93,7 @@ function features(s) {
   for (const e of s.evidence) if (!e.key.startsWith("observer")) x[e.key] = (x[e.key] || 0) + e.unit;
   return x;
 }
-const ALL_KEYS = ["satelliteFreshIce", "satelliteFreshOpen", "satelliteOlderIce", "satelliteOlderOpen", "radarIce", "stationSameIce", "stationSameOpen", "stationOtherIce", "stationOtherOpen", "reportIce", "reportOpen", "modelFrozen", "modelNow", "modelNotYet"];
+const ALL_KEYS = ["satelliteFreshIce", "satelliteFreshOpen", "satelliteOlderIce", "satelliteOlderOpen", "sentinel2FreshIce", "sentinel2FreshOpen", "sentinel2OlderIce", "sentinel2OlderOpen", "radarIce", "stationSameIce", "stationSameOpen", "stationOtherIce", "stationOtherOpen", "reportIce", "reportOpen", "modelFrozen", "modelNow", "modelNotYet"];
 // Fixed by hand, not fitted:
 // - station readings of open water: too rare (about a dozen days each)
 // - satellite ice views: right on every lake-day they occur, but nearly always

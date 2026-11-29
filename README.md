@@ -26,6 +26,10 @@ reads them. Only the map's satellite imagery still comes from SYKE directly.
 - **Satellite ice status** (open / partly frozen / frozen / no satellite view)
   from SYKE's daily VIIRS lake ice layer, with ice share, cloud share and data
   age, plus a 45-day timeline and "frozen since" when the satellite saw it.
+- **Detailed satellite image** from Sentinel-2: the scene classification at
+  20 m over the lake, every 2–5 days when not cloudy, with a spring brightness
+  check for melting ice and a link to the true-colour image in Copernicus
+  Browser. Nothing from late November to early January (sun too low).
 - **Radar ice signal** from Sentinel-1, which works in cloud and darkness:
   "ice signal" or "no clear ice signal", never "open water".
 - **Freeze-over estimate** from air temperatures, calibrated per lake on SYKE
@@ -79,6 +83,9 @@ to today. `--season 2025-26` builds a whole past season. Output:
   - `stations`: the two nearest active SYKE ice stations with their season
     readings (total, clear ice, slush, snow, "too weak to measure")
   - `weather`: daily mean air temperature from the nearest complete FMI station
+  - `sentinel2`: every Sentinel-2 L2A pass with the lake's clear, snow/ice
+    and water shares, green reflectance and status (see
+    `docs/sentinel2-test-2025-26.md`)
   - `radar`: every Sentinel-1 pass with its ice signal (see `docs/week2-radar.md`)
   - `snow`: daily snow depth on land from the nearest FMI station measuring it
   - `forecast`: FMI's point forecast as daily mean air temperatures, about
@@ -101,7 +108,7 @@ current season is built fresh on every run and not committed. The run stops
 without publishing if more than half the satellite days fail, so the
 previous site stays up. Each run writes a per-lake summary to the job page.
 
-Radar needs the repository secrets `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`
+Radar and Sentinel-2 need the repository secrets `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`
 (a Copernicus Data Space OAuth client). Without them the run skips radar and
 records why. Locally, set the same environment variables.
 
@@ -160,6 +167,6 @@ tests, builds the current season and publishes `web/` to GitHub Pages.
   temperature, freeze-up and break-up observers
 - SYKE lake register API (Järvirajapinta): lake depth and area
 - FMI open data, daily mean air temperature (CC BY 4.0)
-- Copernicus Sentinel-1 GRD via the Copernicus Data Space Ecosystem
+- Copernicus Sentinel-1 GRD and Sentinel-2 L2A via the Copernicus Data Space Ecosystem
 - Järvi-meriwiki (SYKE) ice observations, CC BY 4.0
 - Map © OpenStreetMap contributors

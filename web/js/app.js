@@ -954,7 +954,11 @@ function initMap() {
     });
 
     for (const layer of ["lakes-fill", "small-lakes"]) {
-      map.on("click", layer, (e) => selectLake(e.features[0].properties.id));
+      map.on("click", layer, (e) => {
+        const id = e.features[0].properties.id;
+        selectLake(id);
+        showLakePopup(id, e.lngLat);
+      });
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
     }
@@ -972,6 +976,46 @@ function initMap() {
 
   $("#map-prev").addEventListener("click", () => setMapDate(addDays(state.mapDate, -1)));
   $("#map-next").addEventListener("click", () => setMapDate(addDays(state.mapDate, 1)));
+}
+
+let popup = null;
+
+/** Small card at the clicked point: estimate, freshest fact, link to details. */
+function popupHtml(lake) {
+  let chip = "";
+  let line = t("loading");
+  if (state.loaded) {
+    const o = overviewFor(lake);
+    const level = lake.runs.length || o.station ? estimateFor(lake).level : "unsupported";
+    chip = `<span class="chip ${level}">${esc(level === "unsupported" ? statusText(level) : t(`level.${level}`))}</span>`;
+    line = headline(o);
+  }
+  const dist = state.userPos ? `<span class="dist">${esc(t("geo.km", { km: Math.round(lakeDistanceKm(lake, state.userPos)) }))}</span>` : "";
+  return `<div class="popup">
+    <p class="popup-name">${esc(lake.name)}${dist}</p>
+    ${chip}
+    <p class="popup-line">${esc(line)}</p>
+    <p class="popup-date">${esc(t("popup.asOf", { date: formatDate(state.asOf) }))}</p>
+    <button type="button" class="lang" id="popup-details">${esc(t("popup.details"))}</button>
+  </div>`;
+}
+
+function showLakePopup(id, lngLat) {
+  const lake = state.lakes.find((l) => l.id === id);
+  if (!lake || !map) return;
+  popup?.remove();
+  // On a narrow map, centre the clicked point and open the card above it, so
+  // it is never cut off at the edge.
+  const narrow = map.getContainer().clientWidth < 520;
+  if (narrow) map.easeTo({ center: lngLat, offset: [0, 100], duration: 300 });
+  popup = new maplibregl.Popup({ closeButton: true, maxWidth: narrow ? "230px" : "260px", offset: 8, ...(narrow ? { anchor: "bottom" } : {}) })
+    .setLngLat(lngLat)
+    .setHTML(popupHtml(lake))
+    .addTo(map);
+  popup.getElement().querySelector("#popup-details")?.addEventListener("click", () => {
+    popup.remove();
+    $("#lake-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 function setMapDate(date) {

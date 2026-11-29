@@ -2,6 +2,7 @@ import {
   ICE_CLASSES,
   statusText,
   describeSentinel2,
+  haversineKm,
   latestView,
   thicknessEstimate,
   freezeUpEstimate,
@@ -70,6 +71,8 @@ const state = {
   selected: params.get("lake"),
   mapDate: null,
   mapLayer: "estimate",
+  userPos: null, // {lat, lon} from the device, only in this browser
+  autoSelect: !params.get("lake"),
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -162,6 +165,7 @@ async function init() {
 
   renderList();
   initMap();
+  initLocation();
   renderScanStatus();
 
   // Files for the season of the as-of date, plus the previous season when
@@ -362,8 +366,65 @@ function facts(o, lake) {
 
 // ---------------------------------------------------------------- lake list
 
+// ---------------------------------------------------------------- location
+
+/** Distance from a point to a lake: nearest outline vertex, else its centre. */
+function lakeDistanceKm(lake, pos) {
+  const pts = [];
+  const walk = (c) => (typeof c[0] === "number" ? pts.push(c) : c.forEach(walk));
+  if (lake.outline) walk(lake.outline.coordinates);
+  if (!pts.length) pts.push([lake.center[1], lake.center[0]]);
+  return Math.min(...pts.map(([lon, lat]) => haversineKm(pos.lat, pos.lon, lat, lon)));
+}
+
+function sortedLakes() {
+  if (!state.userPos) return state.lakes;
+  return [...state.lakes].map((l) => ({ l, d: lakeDistanceKm(l, state.userPos) })).sort((a, b) => a.d - b.d).map((x) => x.l);
+}
+
+function setUserPos(lat, lon) {
+  state.userPos = { lat, lon };
+  const status = $("#geo-status");
+  status.hidden = false;
+  status.textContent = t("geo.sorted");
+  // Select the nearest lake, unless the person already picked one.
+  if (state.autoSelect) {
+    state.autoSelect = false;
+    const nearest = sortedLakes()[0];
+    if (nearest) selectLake(nearest.id, { fly: !!map });
+    return;
+  }
+  renderList();
+}
+
+function locate() {
+  const status = $("#geo-status");
+  if (!navigator.geolocation) {
+    status.hidden = false;
+    status.textContent = t("geo.unsupported");
+    return;
+  }
+  status.hidden = false;
+  status.textContent = t("geo.asking");
+  navigator.geolocation.getCurrentPosition(
+    (p) => setUserPos(p.coords.latitude, p.coords.longitude),
+    (err) => (status.textContent = t(err.code === 1 ? "geo.denied" : "geo.failed")),
+    { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 },
+  );
+}
+
+function initLocation() {
+  $("#locate").addEventListener("click", locate);
+  // Read the location at once only when the person has already allowed it;
+  // otherwise wait for the button, so the page does not open with a prompt.
+  navigator.permissions
+    ?.query({ name: "geolocation" })
+    .then((p) => p.state === "granted" && locate())
+    .catch(() => {});
+}
+
 function renderList() {
-  $("#lake-list").innerHTML = state.lakes
+  $("#lake-list").innerHTML = sortedLakes()
     .map((lake) => {
       let status = "loading";
       let line = t("loading");
@@ -372,8 +433,9 @@ function renderList() {
         status = lake.runs.length || o.station ? estimateFor(lake).level : "unsupported";
         line = headline(o);
       }
+      const dist = state.userPos ? `<span class="dist">${esc(t("geo.km", { km: Math.round(lakeDistanceKm(lake, state.userPos)) }))}</span>` : "";
       return `<li><button type="button" class="lake-btn" data-lake="${esc(lake.id)}" aria-pressed="${lake.id === state.selected}">
-        <span class="name">${esc(lake.name)}</span>
+        <span class="name">${esc(lake.name)}${dist}</span>
         <span class="chip ${status}">${esc(status === "loading" || status === "unsupported" ? statusText(status) : t(`level.${status}`))}</span>
         <span class="line">${esc(line)}</span>
       </button></li>`;
@@ -388,6 +450,7 @@ function renderList() {
 
 function selectLake(id, { fly = false } = {}) {
   state.selected = id;
+  state.autoSelect = false;
   const p = new URLSearchParams(location.search);
   p.set("lake", id);
   history.replaceState(null, "", `?${p}`);
@@ -795,6 +858,10 @@ function initMap() {
     },
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  // "Go to my location": the same device location sorts the lake list.
+  const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: false }, trackUserLocation: false, fitBoundsOptions: { maxZoom: 10 } });
+  map.addControl(geo, "top-right");
+  geo.on("geolocate", (p) => setUserPos(p.coords.latitude, p.coords.longitude));
 
   map.on("load", () => {
     map.addSource("ice", { type: "raster", tiles: [iceWmsTileUrl(state.mapDate)], tileSize: 256, attribution: "Lake ice: SYKE" });

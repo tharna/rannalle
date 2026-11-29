@@ -2,9 +2,11 @@
 
 Lake conditions PoC: one per-lake view that fuses satellite, station and
 weather data to answer "what is this lake like right now, and how sure are we?"
-It starts with ice, for ten pilot lakes: five around Tampere and Hämeenlinna,
-plus Saimaa (Lappeenranta), Puruvesi, southern Päijänne, Kallavesi and
-Pielinen (Nurmes).
+It starts with ice, for twelve lakes: seven around Tampere and Hämeenlinna
+(including Roine and Pälkänevesi), plus Saimaa (Lappeenranta), Puruvesi,
+southern Päijänne, Kallavesi and Pielinen (Nurmes). "Nearest to me" (or the
+map's location button) sorts the lakes by distance from the device's location
+and opens the nearest one; the location never leaves the browser.
 
 There is no server to run. A daily GitHub Action (`.github/workflows/pages.yml`)
 runs the Python pipeline in `pipeline/`, which fetches SYKE and FMI data, clips

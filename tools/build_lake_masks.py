@@ -90,6 +90,22 @@ PILOT_LAKES = [
         "center": [61.30, 24.19],
     },
     {
+        "id": "roine",
+        "name": "Roine",
+        "why": "Clear lake between Kangasala and Pälkäne, south-east of Tampere",
+        "seeds": [[61.403, 24.076], [61.351, 24.133]],
+        "center": [61.38, 24.10],
+        "maskNote": "The satellite lake mask covers about half of Roine (21 km²).",
+    },
+    {
+        "id": "palkanevesi",
+        "name": "Pälkänevesi",
+        "why": "Lake in Pälkäne, east of Mallasvesi",
+        "seeds": [[61.371, 24.335], [61.375, 24.451]],
+        "center": [61.373, 24.39],
+        "maskNote": "The satellite lake mask covers only the open western part (6 km²).",
+    },
+    {
         "id": "iidesjarvi",
         "name": "Iidesjärvi",
         "why": "Small lake (< 1 km², to confirm): where the satellite product stops working",

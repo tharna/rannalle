@@ -47,7 +47,11 @@
         <div class="safety-banner" role="note" data-i18n="app.safetyBanner"></div>
 
         <section class="lakes">
-          <h2 data-i18n="app.lakes"></h2>
+          <div class="lakes-head">
+            <h2 data-i18n="app.lakes"></h2>
+            <button type="button" id="locate" class="lang" data-i18n="geo.button"></button>
+          </div>
+          <p class="fine" id="geo-status" hidden></p>
           <p class="scan" id="scan-status"></p>
           <ul id="lake-list"></ul>
         </section>

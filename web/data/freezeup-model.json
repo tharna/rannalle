@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "method": "docs/freezeup-model.md",
   "reference": "SYKE JaatJaanlahto code 29 (whole view frozen)",
   "trainingWinters": "1990-2024",
@@ -117,6 +117,34 @@
       "K": 85,
       "calibration": "depth",
       "meanDepthM": 6.8,
+      "error": {
+        "n": 1824,
+        "mae": 8.6,
+        "within3": 0.41,
+        "within7": 0.63,
+        "p10": -14,
+        "p90": 14
+      }
+    },
+    "roine": {
+      "b": 2,
+      "K": 95,
+      "calibration": "depth",
+      "meanDepthM": 8.5,
+      "error": {
+        "n": 1824,
+        "mae": 8.6,
+        "within3": 0.41,
+        "within7": 0.63,
+        "p10": -14,
+        "p90": 14
+      }
+    },
+    "palkanevesi": {
+      "b": 2,
+      "K": 90,
+      "calibration": "depth",
+      "meanDepthM": 7.6,
       "error": {
         "n": 1824,
         "mae": 8.6,

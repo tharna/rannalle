@@ -185,6 +185,9 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   font-weight: 500;
 }
 
+.lakes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.lake-btn .dist { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
+#geo-status { margin: 0 0 0.4rem; }
 .scan { color: var(--muted); font-size: 0.8rem; margin: 0 0 0.5rem; }
 #lake-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; }
 .lake-btn {

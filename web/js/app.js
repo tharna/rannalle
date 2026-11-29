@@ -32,6 +32,7 @@ import { iceWmsTileUrl, loadSeasonIndex, loadLakeSeason } from "./sources.js";
 const WINDOW_DAYS = 45;
 const REPORT_DAYS = 30;
 const JARVIWIKI_SEARCH = "https://www.jarviwiki.fi/index.php?search=";
+const jarviwikiUrl = (title) => `https://www.jarviwiki.fi/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%2F/g, "/")}`;
 const JARVIWIKI_ICE_GUIDE = "https://www.jarviwiki.fi/wiki/J%C3%A4rviwiki:Ohje/N%C3%A4in_teet_havainnot/J%C3%A4%C3%A4tilanne";
 const DOCS = "https://github.com/tharna/rannalle/blob/main/docs/";
 
@@ -511,7 +512,9 @@ function renderDetail() {
   el.innerHTML = `
     <header>
       <h2>${esc(lake.name)}</h2>
-      <p>${esc(t("app.pilot", { why: tOr(`lake.${lake.id}.why`, lake.why) }))}</p>
+      <p>${esc(t("app.pilot", { why: tOr(`lake.${lake.id}.why`, lake.why) }))}${
+        lake.jarviwiki ? ` · <a href="${esc(jarviwikiUrl(lake.jarviwiki))}" target="_blank" rel="noopener">${esc(t("lake.jarviwiki"))}</a>` : ""
+      }</p>
     </header>
     ${summaryCard(lake)}
     ${sentinel2Card(lake, files)}
@@ -822,7 +825,7 @@ function communityCard(lake) {
   return card(
     t("community.title"),
     `${notes([t("community.note", { km: radius, days: REPORT_DAYS })])}${failed}${items}
-    <a class="btn" href="${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
+    <a class="btn" href="${lake.jarviwiki ? esc(jarviwikiUrl(lake.jarviwiki)) : `${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}`}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
     <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>
     <p class="src">${esc(t("community.src"))}</p>`,
   );

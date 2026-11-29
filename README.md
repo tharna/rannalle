@@ -2,8 +2,8 @@
 
 Lake conditions PoC: one per-lake view that fuses satellite, station and
 weather data to answer "what is this lake like right now, and how sure are we?"
-It starts with ice, for twelve lakes: seven around Tampere and Hämeenlinna
-(including Roine and Pälkänevesi), plus Saimaa (Lappeenranta), Puruvesi,
+It starts with ice, for thirteen lakes: eight around Tampere and Hämeenlinna
+(including Roine, Pälkänevesi and the small Lotilanjärvi), plus Saimaa (Lappeenranta), Puruvesi,
 southern Päijänne, Kallavesi and Pielinen (Nurmes). "Nearest to me" (or the
 map's location button) sorts the lakes by distance from the device's location
 and opens the nearest one; the location never leaves the browser.

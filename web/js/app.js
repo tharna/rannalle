@@ -32,7 +32,9 @@ import { iceWmsTileUrl, loadSeasonIndex, loadLakeSeason } from "./sources.js";
 const WINDOW_DAYS = 45;
 const REPORT_DAYS = 30;
 const JARVIWIKI_SEARCH = "https://www.jarviwiki.fi/index.php?search=";
-const JARVIWIKI_ICE_GUIDE = "https://www.jarviwiki.fi/wiki/J%C3%A4rviwiki:Ohje/N%C3%A4in_teet_havainnot/J%C3%A4%C3%A4tilanne";
+const jarviwikiUrl = (title) => `https://www.jarviwiki.fi/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%2F/g, "/")}`;
+// Järvi-meriwiki's observation tool (works on phones, no install).
+const JARVIWIKI_REPORT = "https://www.jarviwiki.fi/havaintolahetti/";
 const DOCS = "https://github.com/tharna/rannalle/blob/main/docs/";
 
 const todayLocal = () => {
@@ -72,6 +74,9 @@ const state = {
   mapDate: null,
   mapLayer: "estimate",
   userPos: null, // {lat, lon} from the device, only in this browser
+  showAll: false, // lake list: all lakes instead of the nearest three
+  filter: "",
+  openCards: new Set(), // folded detail cards the person opened
   autoSelect: !params.get("lake"),
 };
 
@@ -122,6 +127,7 @@ init().catch((err) => {
 
 async function init() {
   initLayerPicker();
+  initListControls();
 
   const [masks, index, freezeModel] = await Promise.all([
     fetch("data/lakes.json").then((r) => r.json()),
@@ -377,9 +383,25 @@ function lakeDistanceKm(lake, pos) {
   return Math.min(...pts.map(([lon, lat]) => haversineKm(pos.lat, pos.lon, lat, lon)));
 }
 
-function sortedLakes() {
-  if (!state.userPos) return state.lakes;
-  return [...state.lakes].map((l) => ({ l, d: lakeDistanceKm(l, state.userPos) })).sort((a, b) => a.d - b.d).map((x) => x.l);
+function sortedLakes(ref = state.userPos) {
+  if (!ref) return state.lakes;
+  return [...state.lakes].map((l) => ({ l, d: lakeDistanceKm(l, ref) })).sort((a, b) => a.d - b.d).map((x) => x.l);
+}
+
+const NEAREST_SHOWN = 3;
+const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** The lakes the list shows: matches of the name filter; or, with a lake
+ * selected, the three nearest (to the device, else to that lake); or all. */
+function visibleLakes() {
+  const q = fold(state.filter.trim());
+  if (q) return { shown: sortedLakes().filter((l) => fold(l.name).includes(q)), hidden: 0 };
+  const sel = state.lakes.find((l) => l.id === state.selected);
+  if (!sel || state.showAll) return { shown: sortedLakes(), hidden: 0 };
+  const ref = state.userPos || { lat: sel.center[0], lon: sel.center[1] };
+  let near = sortedLakes(ref).slice(0, NEAREST_SHOWN);
+  if (!near.includes(sel)) near = [sel, ...near.slice(0, NEAREST_SHOWN - 1)];
+  return { shown: near, hidden: state.lakes.length - near.length };
 }
 
 function setUserPos(lat, lon) {
@@ -423,8 +445,26 @@ function initLocation() {
     .catch(() => {});
 }
 
+function initListControls() {
+  const input = $("#lake-filter");
+  input.placeholder = t("list.filter");
+  input.addEventListener("input", () => {
+    state.filter = input.value;
+    renderList();
+  });
+  $("#list-more").addEventListener("click", () => {
+    state.showAll = !state.showAll;
+    renderList();
+  });
+}
+
 function renderList() {
-  $("#lake-list").innerHTML = sortedLakes()
+  const { shown, hidden } = visibleLakes();
+  const more = $("#list-more");
+  const canShrink = state.showAll && state.selected && !state.filter.trim();
+  more.hidden = !(hidden > 0 || canShrink);
+  more.textContent = hidden > 0 ? t("list.more", { n: state.lakes.length }) : t("list.less", { n: NEAREST_SHOWN });
+  $("#lake-list").innerHTML = (shown.length ? shown : [])
     .map((lake) => {
       let status = "loading";
       let line = t("loading");
@@ -440,7 +480,7 @@ function renderList() {
         <span class="line">${esc(line)}</span>
       </button></li>`;
     })
-    .join("");
+    .join("") || `<li class="note">${esc(t("list.none"))}</li>`;
   for (const btn of document.querySelectorAll(".lake-btn")) {
     btn.addEventListener("click", () => selectLake(btn.dataset.lake, { fly: true }));
   }
@@ -473,18 +513,31 @@ function renderDetail() {
   el.innerHTML = `
     <header>
       <h2>${esc(lake.name)}</h2>
-      <p>${esc(t("app.pilot", { why: tOr(`lake.${lake.id}.why`, lake.why) }))}</p>
+      <p>${esc(t("app.pilot", { why: tOr(`lake.${lake.id}.why`, lake.why) }))}${
+        lake.jarviwiki ? ` · <a href="${esc(jarviwikiUrl(lake.jarviwiki))}" target="_blank" rel="noopener">${esc(t("lake.jarviwiki"))}</a>` : ""
+      }</p>
     </header>
     ${summaryCard(lake)}
-    ${satelliteCard(lake, files)}
     ${sentinel2Card(lake, files)}
-    ${radarCard(lake, files)}
-    ${freezeCard(lake, files)}
     ${stationCard(lake, files)}
-    ${estimateCard(lake, files)}
     ${communityCard(lake)}
+    ${folded("satellite", satelliteCard(lake, files))}
+    ${folded("radar", radarCard(lake, files))}
+    ${folded("freeze", freezeCard(lake, files))}
+    ${folded("estimate", estimateCard(lake, files))}
     ${safetyCard()}
   `;
+  for (const d of el.querySelectorAll("details.fold")) {
+    d.addEventListener("toggle", () => (d.open ? state.openCards.add(d.dataset.card) : state.openCards.delete(d.dataset.card)));
+  }
+}
+
+/** A card that starts folded under its title (the less-used sources). */
+function folded(id, html) {
+  return html
+    .replace(/^<div class="card([^"]*)">/, `<details class="card fold$1" data-card="${id}"${state.openCards.has(id) ? " open" : ""}>`)
+    .replace(/<h3>(.*?)<\/h3>/, "<summary><h3>$1</h3></summary>")
+    .replace(/<\/div>$/, "</details>");
 }
 
 const notes = (list) => list.map((n) => `<p class="note">${esc(n)}</p>`).join("");
@@ -773,8 +826,8 @@ function communityCard(lake) {
   return card(
     t("community.title"),
     `${notes([t("community.note", { km: radius, days: REPORT_DAYS })])}${failed}${items}
-    <a class="btn" href="${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
-    <a class="btn primary" href="${JARVIWIKI_ICE_GUIDE}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>
+    <a class="btn" href="${lake.jarviwiki ? esc(jarviwikiUrl(lake.jarviwiki)) : `${JARVIWIKI_SEARCH}${encodeURIComponent(lake.name.replace(/\s*\(.*\)/, ""))}`}" target="_blank" rel="noopener">${esc(t("community.see"))}</a>
+    <a class="btn primary" href="${JARVIWIKI_REPORT}" target="_blank" rel="noopener">${esc(t("community.report"))}</a>
     <p class="src">${esc(t("community.src"))}</p>`,
   );
 }
@@ -796,6 +849,8 @@ function storedLayer() {
 }
 
 function initLayerPicker() {
+  // On a phone the legend starts folded, so it does not cover the map.
+  if (window.matchMedia?.("(max-width: 820px)").matches) document.querySelector(".legend")?.removeAttribute("open");
   const wanted = params.get("layer") || storedLayer();
   state.mapLayer = MAP_LAYERS.includes(wanted) ? wanted : "estimate";
   const sel = $("#map-layer");
@@ -903,7 +958,11 @@ function initMap() {
     });
 
     for (const layer of ["lakes-fill", "small-lakes"]) {
-      map.on("click", layer, (e) => selectLake(e.features[0].properties.id));
+      map.on("click", layer, (e) => {
+        const id = e.features[0].properties.id;
+        selectLake(id);
+        showLakePopup(id, e.lngLat);
+      });
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
     }
@@ -921,6 +980,46 @@ function initMap() {
 
   $("#map-prev").addEventListener("click", () => setMapDate(addDays(state.mapDate, -1)));
   $("#map-next").addEventListener("click", () => setMapDate(addDays(state.mapDate, 1)));
+}
+
+let popup = null;
+
+/** Small card at the clicked point: estimate, freshest fact, link to details. */
+function popupHtml(lake) {
+  let chip = "";
+  let line = t("loading");
+  if (state.loaded) {
+    const o = overviewFor(lake);
+    const level = lake.runs.length || o.station ? estimateFor(lake).level : "unsupported";
+    chip = `<span class="chip ${level}">${esc(level === "unsupported" ? statusText(level) : t(`level.${level}`))}</span>`;
+    line = headline(o);
+  }
+  const dist = state.userPos ? `<span class="dist">${esc(t("geo.km", { km: Math.round(lakeDistanceKm(lake, state.userPos)) }))}</span>` : "";
+  return `<div class="popup">
+    <p class="popup-name">${esc(lake.name)}${dist}</p>
+    ${chip}
+    <p class="popup-line">${esc(line)}</p>
+    <p class="popup-date">${esc(t("popup.asOf", { date: formatDate(state.asOf) }))}</p>
+    <button type="button" class="lang" id="popup-details">${esc(t("popup.details"))}</button>
+  </div>`;
+}
+
+function showLakePopup(id, lngLat) {
+  const lake = state.lakes.find((l) => l.id === id);
+  if (!lake || !map) return;
+  popup?.remove();
+  // On a narrow map, centre the clicked point and open the card above it, so
+  // it is never cut off at the edge.
+  const narrow = map.getContainer().clientWidth < 520;
+  if (narrow) map.easeTo({ center: lngLat, offset: [0, 100], duration: 300 });
+  popup = new maplibregl.Popup({ closeButton: true, maxWidth: narrow ? "230px" : "260px", offset: 8, ...(narrow ? { anchor: "bottom" } : {}) })
+    .setLngLat(lngLat)
+    .setHTML(popupHtml(lake))
+    .addTo(map);
+  popup.getElement().querySelector("#popup-details")?.addEventListener("click", () => {
+    popup.remove();
+    $("#lake-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 function setMapDate(date) {

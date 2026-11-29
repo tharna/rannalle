@@ -52,8 +52,12 @@
             <button type="button" id="locate" class="lang" data-i18n="geo.button"></button>
           </div>
           <p class="fine" id="geo-status" hidden></p>
+          <label class="lake-filter"><span class="sr-only" data-i18n="list.filter"></span>
+            <input type="search" id="lake-filter" autocomplete="off" />
+          </label>
           <p class="scan" id="scan-status"></p>
           <ul id="lake-list"></ul>
+          <button type="button" id="list-more" class="lang" hidden></button>
         </section>
 
         <section id="lake-detail" class="detail" hidden></section>

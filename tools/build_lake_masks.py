@@ -62,6 +62,7 @@ REGION = REGIONS["tampere"]  # kept for older callers
 PILOT_LAKES = [
     {
         "id": "nasijarvi",
+        "jarviwiki": "Näsijärvi (yhd.)",
         "name": "Näsijärvi",
         "why": "Large open basin, known for big cracks",
         "seeds": [[61.60, 23.72]],
@@ -69,6 +70,7 @@ PILOT_LAKES = [
     },
     {
         "id": "pyhajarvi-tampere",
+        "jarviwiki": "Pyhäjärvi (35.211.1.001)",
         "name": "Pyhäjärvi (Tampere)",
         "why": "Urban, heavy winter use",
         "seeds": [[61.488, 23.68]],
@@ -77,6 +79,7 @@ PILOT_LAKES = [
     },
     {
         "id": "vanajavesi",
+        "jarviwiki": "Vanajavesi (yhd.)",
         "name": "Vanajavesi",
         "why": "Large, regulated, river inflows: uneven ice",
         "seeds": [[61.15, 24.20]],
@@ -84,6 +87,7 @@ PILOT_LAKES = [
     },
     {
         "id": "mallasvesi",
+        "jarviwiki": "Mallasvesi (35.711.1.001)",
         "name": "Mallasvesi",
         "why": "Mid-size, popular for skating",
         "seeds": [[61.30, 24.20]],
@@ -91,6 +95,7 @@ PILOT_LAKES = [
     },
     {
         "id": "roine",
+        "jarviwiki": "Roine (yhd.)",
         "name": "Roine",
         "why": "Clear lake between Kangasala and Pälkäne, south-east of Tampere",
         "seeds": [[61.403, 24.076], [61.351, 24.133]],
@@ -99,6 +104,7 @@ PILOT_LAKES = [
     },
     {
         "id": "palkanevesi",
+        "jarviwiki": "Pälkänevesi (yhd.)",
         "name": "Pälkänevesi",
         "why": "Lake in Pälkäne, east of Mallasvesi",
         "seeds": [[61.371, 24.335], [61.375, 24.451]],
@@ -107,6 +113,7 @@ PILOT_LAKES = [
     },
     {
         "id": "lotilanjarvi",
+        "jarviwiki": "Vanajavesi (yhd.)/Lotilanjärvi",
         "name": "Lotilanjärvi",
         "why": "Small lake in Valkeakoski, part of the Vanajavesi system",
         "seeds": [[61.2745, 24.0030]],
@@ -115,6 +122,7 @@ PILOT_LAKES = [
     },
     {
         "id": "iidesjarvi",
+        "jarviwiki": "Iidesjärvi (35.214.1.001)",
         "name": "Iidesjärvi",
         "why": "Small lake (< 1 km², to confirm): where the satellite product stops working",
         "seeds": [[61.4885, 23.8155]],
@@ -123,6 +131,7 @@ PILOT_LAKES = [
     },
     {
         "id": "saimaa-lappeenranta",
+        "jarviwiki": "Saimaa (04.112.1.001)",
         "name": "Saimaa (Lappeenranta)",
         "region": "saimaa-lappeenranta",
         "why": "Finland's largest lake; the basin by Lappeenranta, with a long observer record (Lauritsala)",
@@ -132,6 +141,7 @@ PILOT_LAKES = [
     },
     {
         "id": "puruvesi",
+        "jarviwiki": "Puruvesi (Saimaa) (04.181.1.001)",
         "name": "Puruvesi",
         "region": "puruvesi",
         "why": "Very clear, deep lake in eastern Finland",
@@ -140,6 +150,7 @@ PILOT_LAKES = [
     },
     {
         "id": "paijanne-south",
+        "jarviwiki": "Päijänne (yhd.)",
         "name": "Päijänne (Vääksy)",
         "region": "paijanne-south",
         "why": "Finland's second-largest lake; the southern end by Vääksy and Lahti",
@@ -149,6 +160,7 @@ PILOT_LAKES = [
     },
     {
         "id": "kallavesi",
+        "jarviwiki": "Kallavesi (yhd.)",
         "name": "Kallavesi (Kuopio)",
         "region": "kallavesi",
         "why": "City lake in Kuopio with heavy winter use",
@@ -157,6 +169,7 @@ PILOT_LAKES = [
     },
     {
         "id": "pielinen-nurmes",
+        "jarviwiki": "Pielinen (04.411.1.001)",
         "name": "Pielinen (Nurmes)",
         "region": "pielinen-nurmes",
         "why": "Large northern lake with long ice seasons; the Nurmes end",

@@ -69,7 +69,10 @@ LAKES = {
     "pyhajarvi-tampere": {"lake": 20663},  # Pyhäjärvi (Tampere), mean depth 5.5 m
     "vanajavesi": {"lake": 20770},  # Vanajavesi main basin, 7.7 m
     "mallasvesi": {"lake": 23073},  # 6.8 m
+    "roine": {"lake": 23080},  # Roine, Kangasala part (the larger), 8.5 m
+    "palkanevesi": {"lake": 23103},  # Pälkänevesi western part, 7.6 m
     "puruvesi": {"lake": 3465},  # 8.8 m
+    "lotilanjarvi": None,  # small, no depth in the lake register
     "iidesjarvi": None,  # 0.6 km², shallow: freezes far earlier than any calibration lake
 }
 

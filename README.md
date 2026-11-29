@@ -169,4 +169,11 @@ tests, builds the current season and publishes `web/` to GitHub Pages.
 - FMI open data, daily mean air temperature (CC BY 4.0)
 - Copernicus Sentinel-1 GRD and Sentinel-2 L2A via the Copernicus Data Space Ecosystem
 - Järvi-meriwiki (SYKE) ice observations, CC BY 4.0
-- Map © OpenStreetMap contributors
+- FMI open data: air temperature, snow depth and forecast (CC BY 4.0)
+- SYKE lake register (Järvirajapinta) and hydrology API, CC BY 4.0
+- NASA EOSDIS GIBS: daily VIIRS true-colour map layer
+- Map © OpenStreetMap contributors (ODbL), drawn with MapLibre GL JS (BSD-3)
+
+Copernicus data use requires the notice "Contains modified Copernicus Sentinel
+data [years]"; SYKE and FMI open data are CC BY 4.0 and need attribution. The
+app's footer carries all of these.

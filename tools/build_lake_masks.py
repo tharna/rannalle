@@ -106,6 +106,14 @@ PILOT_LAKES = [
         "maskNote": "The satellite lake mask covers only the open western part (6 km²).",
     },
     {
+        "id": "lotilanjarvi",
+        "name": "Lotilanjärvi",
+        "why": "Small lake in Valkeakoski, part of the Vanajavesi system",
+        "seeds": [[61.2745, 24.0030]],
+        "center": [61.2745, 24.0030],
+        "small": True,
+    },
+    {
         "id": "iidesjarvi",
         "name": "Iidesjärvi",
         "why": "Small lake (< 1 km², to confirm): where the satellite product stops working",
@@ -261,7 +269,8 @@ def main():
         px_km2 = (r["res"] * 111.32) * (r["res"] * 111.32 * math.cos(math.radians(lat_mid)))
         for lake in members:
             pixels: set = set()
-            for lat, lon in lake["seeds"]:
+            # "small": too few pixels to read; shown as a point without satellite data
+            for lat, lon in [] if lake.get("small") else lake["seeds"]:
                 seed = snap_seed(mask, w, h, lat, lon, r)
                 if seed:
                     pixels |= component(mask, w, h, seed)

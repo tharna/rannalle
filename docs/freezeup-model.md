@@ -32,6 +32,7 @@ The app's lakes:
 | roine | depth (8.5 m) | 2 | 95 | 8.6 | 63% |
 | palkanevesi | depth (7.6 m) | 2 | 90 | 8.6 | 63% |
 | puruvesi | depth (8.8 m) | 2 | 100 | 8.6 | 63% |
+| lotilanjarvi | not calibrated (small, shallow lake) | | | | |
 | iidesjarvi | not calibrated (small, shallow lake) | | | | |
 
 ## Held-out winter 2025–26

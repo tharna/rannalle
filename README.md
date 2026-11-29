@@ -165,12 +165,10 @@ tests, builds the current season and publishes `web/` to GitHub Pages.
 - SYKE EO web map services, `EO_MR_VIIRS_LIE` lake ice extent
 - SYKE hydrology API (Hydrologiarajapinta): ice thickness stations, water
   temperature, freeze-up and break-up observers
-- SYKE lake register API (Järvirajapinta): lake depth and area
-- FMI open data, daily mean air temperature (CC BY 4.0)
+- SYKE lake register API (Järvirajapinta): lake depth and area (CC BY 4.0)
 - Copernicus Sentinel-1 GRD and Sentinel-2 L2A via the Copernicus Data Space Ecosystem
 - Järvi-meriwiki (SYKE) ice observations, CC BY 4.0
 - FMI open data: air temperature, snow depth and forecast (CC BY 4.0)
-- SYKE lake register (Järvirajapinta) and hydrology API, CC BY 4.0
 - NASA EOSDIS GIBS: daily VIIRS true-colour map layer
 - Map © OpenStreetMap contributors (ODbL), drawn with MapLibre GL JS (BSD-3)
 

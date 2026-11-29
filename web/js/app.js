@@ -796,6 +796,8 @@ function storedLayer() {
 }
 
 function initLayerPicker() {
+  // On a phone the legend starts folded, so it does not cover the map.
+  if (window.matchMedia?.("(max-width: 820px)").matches) document.querySelector(".legend")?.removeAttribute("open");
   const wanted = params.get("layer") || storedLayer();
   state.mapLayer = MAP_LAYERS.includes(wanted) ? wanted : "estimate";
   const sel = $("#map-layer");

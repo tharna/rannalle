@@ -309,6 +309,8 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48vh auto; }
   .panel { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
   body { height: auto; }
-  .legend { display: none; }
+  .legend { left: 8px; bottom: 34px; max-width: calc(100% - 64px); font-size: 0.75rem; padding: 0.3rem 0.5rem; }
+  .legend .fine { display: none; }
+  .legend[open] .fine { display: block; }
   .asof span { display: none; }
 }

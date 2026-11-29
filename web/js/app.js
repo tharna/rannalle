@@ -1,6 +1,7 @@
 import {
   ICE_CLASSES,
   statusText,
+  describeSentinel2,
   latestView,
   thicknessEstimate,
   freezeUpEstimate,
@@ -189,6 +190,7 @@ function renderScanStatus() {
 // ---------------------------------------------------------------- per-lake data
 
 const radarPasses = (files) => [...(files?.previous?.radar || []), ...(files?.current?.radar || [])];
+const s2Passes = (files) => [...(files?.previous?.sentinel2 || []), ...(files?.current?.sentinel2 || [])];
 const dailyTemps = (files) => (files?.current?.weather?.daily || []).filter((d) => d.date <= state.asOf);
 
 function freezeFor(lake, files) {
@@ -217,6 +219,7 @@ function overviewFor(lake) {
   return lakeOverview({
     timeline: state.timelines.get(lake.id) || [],
     radarPasses: radarPasses(files),
+    sentinel2: s2Passes(files),
     supported: lake.runs.length > 0,
     freeze: freezeFor(lake, files),
     stations: files?.current?.stations || [],
@@ -244,6 +247,8 @@ function evidenceText(e) {
   switch (e.source) {
     case "satellite":
       return t("ev.satellite", { ...p, status: statusText(e.status) });
+    case "sentinel2":
+      return t("ev.sentinel2", { ...p, status: t(`s2.status.${e.status}`) });
     case "observer":
       return t("ev.observer", { ...p, event: t(`event.${e.event}`), site: e.site });
     case "radar":
@@ -267,6 +272,8 @@ function headline(o) {
     case "satellite":
       if (o.status === "partly") return t("sum.satellite.partly", { pct: pct(o.view.iceShare), age: age(o.view.date) });
       return t(`sum.satellite.${o.status}`, { age: age(o.view.date) });
+    case "sentinel2":
+      return t(`sum.s2.${o.status}`, { age: age(o.s2.date) });
     case "radar":
       return t("sum.radar", { age: age(o.radar.latest.date) });
     case "model":
@@ -292,6 +299,7 @@ function facts(o, lake) {
         ? t("sum.fact.satellite", { status: statusText(o.view.status), date: formatShortDate(o.view.date), age: age(o.view.date) })
         : t("sum.fact.satelliteNone", { date: formatShortDate(state.dates.at(-1)) }),
     );
+    if (o.s2) out.push(t("sum.fact.s2", { status: t(`s2.status.${o.s2.status}`), date: formatShortDate(o.s2.date), age: age(o.s2.date) }));
     if (o.radar.latest) {
       out.push(
         t("sum.fact.radar", {
@@ -382,6 +390,7 @@ function renderDetail() {
     </header>
     ${summaryCard(lake)}
     ${satelliteCard(lake, files)}
+    ${sentinel2Card(lake, files)}
     ${radarCard(lake, files)}
     ${freezeCard(lake, files)}
     ${stationCard(lake, files)}
@@ -465,6 +474,48 @@ function timelineStrip(tl) {
     <div class="timeline-axis"><span>${formatShortDate(oldestFirst[0].date)}</span><span>
       <span class="chip frozen">${esc(t("legend.frozen"))}</span> <span class="chip partly">${esc(t("legend.partly"))}</span> <span class="chip open">${esc(t("legend.open"))}</span> <span class="chip nodata">${esc(t("legend.noview"))}</span>
     </span><span>${formatShortDate(oldestFirst.at(-1).date)}</span></div>`;
+}
+
+/** Copernicus Browser, true colour, on that day over the lake (for checking by eye). */
+const browserUrl = (lake, date) =>
+  `https://browser.dataspace.copernicus.eu/?zoom=11&lat=${lake.center[0]}&lng=${lake.center[1]}&themeId=DEFAULT-THEME` +
+  `&datasetId=S2_L2A_CDAS&fromTime=${date}T00%3A00%3A00.000Z&toTime=${date}T23%3A59%3A59.999Z&layerId=1_TRUE_COLOR`;
+
+function sentinel2Card(lake, files) {
+  const title = t("s2.title");
+  const sSrc = files?.current?.sources?.sentinel2;
+  const src = `<p class="src">${esc(t("s2.src"))}${esc(sourceAge(sSrc))} <a href="${DOCS}sentinel2-test-2025-26.md">${esc(t("s2.how"))}</a></p>`;
+  if (!state.loaded) return loadingCard(title, src);
+  if (!lake.runs.length) return card(title, `<p class="lead">${esc(t("s2.unsupported"))}</p>${src}`);
+  const passes = s2Passes(files);
+  if (!passes.length) return card(title, `<p class="note">${esc(t("s2.none", { why: sSrc?.error ? ` (${sSrc.error})` : "" }))}</p>${src}`);
+  const d = describeSentinel2(passes, state.asOf);
+  const v = d.view;
+  const lead = v
+    ? t(`s2.lead.${v.status}`, { date: formatShortDate(v.date), age: age(v.date), ice: pct(v.ice ?? 0), clear: pct(v.clear) })
+    : t("s2.noView", { date: formatShortDate(state.dates.at(-1)) });
+  const n = [];
+  if (d.latest && v && d.latest.date !== v.date) n.push(t("s2.cloudSince", { date: formatShortDate(d.latest.date) }));
+  n.push(t("s2.limits"));
+  if (sSrc?.error) n.push(t("s2.failed", { msg: sSrc.error }));
+  const byDate = new Map(passes.map((p) => [p.date, p]));
+  const cls = { frozen: "frozen", open: "open", partly: "partly", unsure: "partly", cloud: "nodata" };
+  const cells = [...state.dates]
+    .reverse()
+    .map((day) => {
+      const p = byDate.get(day);
+      const what = p ? t(`s2.status.${p.status}`) : t("s2.cell.noPass");
+      return `<span class="${p ? cls[p.status] : "none"}" title="${esc(`${formatDate(day)}: ${what}`)}"></span>`;
+    })
+    .join("");
+  const link = v ? `<a class="btn" href="${esc(browserUrl(lake, v.date))}" target="_blank" rel="noopener">${esc(t("s2.browser", { date: formatShortDate(v.date) }))}</a>` : "";
+  return card(
+    title,
+    `<p class="lead">${esc(lead)}</p>
+    <div class="timeline radar" style="--days:${state.dates.length}" role="img" aria-label="${esc(t("s2.timeline", { n: state.dates.length }))}">${cells}</div>
+    <div class="timeline-axis"><span>${formatShortDate(state.dates.at(-1))}</span><span>${formatShortDate(state.dates[0])}</span></div>
+    ${link}${notes(n)}${src}`,
+  );
 }
 
 function radarCard(lake, files) {

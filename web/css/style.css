@@ -99,7 +99,7 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   padding: 0.2rem 0.4rem;
 }
 
-.layout { flex: 1; display: grid; grid-template-columns: 1fr 440px; min-height: 0; }
+.layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 440px; min-height: 0; }
 .map-wrap { position: relative; min-height: 0; }
 #map { position: absolute; inset: 0; }
 .panel {
@@ -193,7 +193,7 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .lake-btn {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.1rem 0.5rem;
   text-align: left;
   font: inherit;
@@ -205,7 +205,7 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
   cursor: pointer;
 }
 .lake-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.lake-btn .name { font-weight: 600; }
+.lake-btn .name { font-weight: 600; overflow-wrap: anywhere; }
 .lake-btn .line { grid-column: 1 / -1; color: var(--muted); font-size: 0.82rem; }
 
 .chip {
@@ -291,8 +291,22 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .sources { margin-top: 1.25rem; color: var(--muted); font-size: 0.75rem; }
 .error { color: var(--warn-text); background: var(--warn-bg); padding: 0.3rem 0.5rem; border-radius: 6px; font-size: 0.82rem; }
 
+.topbar { flex-wrap: wrap; row-gap: 0.4rem; }
+.controls { flex-wrap: wrap; min-width: 0; }
+.map-layer { min-width: 0; max-width: 100%; }
+.map-layer select { width: 100%; text-overflow: ellipsis; }
+
+@media (max-width: 560px) {
+  .lake-btn .chip { white-space: normal; text-align: right; }
+  .topbar { padding: 0.5rem 12px; }
+  .controls { width: 100%; gap: 0.5rem; justify-content: space-between; }
+  .asof { flex: 1; min-width: 0; }
+  .asof input { width: 100%; min-width: 0; }
+  .lang { padding: 0.2rem 0.45rem; }
+}
+
 @media (max-width: 820px) {
-  .layout { grid-template-columns: 1fr; grid-template-rows: 48vh auto; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48vh auto; }
   .panel { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
   body { height: auto; }
   .legend { display: none; }

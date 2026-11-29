@@ -72,6 +72,9 @@ const state = {
   mapDate: null,
   mapLayer: "estimate",
   userPos: null, // {lat, lon} from the device, only in this browser
+  showAll: false, // lake list: all lakes instead of the nearest three
+  filter: "",
+  openCards: new Set(), // folded detail cards the person opened
   autoSelect: !params.get("lake"),
 };
 
@@ -122,6 +125,7 @@ init().catch((err) => {
 
 async function init() {
   initLayerPicker();
+  initListControls();
 
   const [masks, index, freezeModel] = await Promise.all([
     fetch("data/lakes.json").then((r) => r.json()),
@@ -377,9 +381,25 @@ function lakeDistanceKm(lake, pos) {
   return Math.min(...pts.map(([lon, lat]) => haversineKm(pos.lat, pos.lon, lat, lon)));
 }
 
-function sortedLakes() {
-  if (!state.userPos) return state.lakes;
-  return [...state.lakes].map((l) => ({ l, d: lakeDistanceKm(l, state.userPos) })).sort((a, b) => a.d - b.d).map((x) => x.l);
+function sortedLakes(ref = state.userPos) {
+  if (!ref) return state.lakes;
+  return [...state.lakes].map((l) => ({ l, d: lakeDistanceKm(l, ref) })).sort((a, b) => a.d - b.d).map((x) => x.l);
+}
+
+const NEAREST_SHOWN = 3;
+const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** The lakes the list shows: matches of the name filter; or, with a lake
+ * selected, the three nearest (to the device, else to that lake); or all. */
+function visibleLakes() {
+  const q = fold(state.filter.trim());
+  if (q) return { shown: sortedLakes().filter((l) => fold(l.name).includes(q)), hidden: 0 };
+  const sel = state.lakes.find((l) => l.id === state.selected);
+  if (!sel || state.showAll) return { shown: sortedLakes(), hidden: 0 };
+  const ref = state.userPos || { lat: sel.center[0], lon: sel.center[1] };
+  let near = sortedLakes(ref).slice(0, NEAREST_SHOWN);
+  if (!near.includes(sel)) near = [sel, ...near.slice(0, NEAREST_SHOWN - 1)];
+  return { shown: near, hidden: state.lakes.length - near.length };
 }
 
 function setUserPos(lat, lon) {
@@ -423,8 +443,26 @@ function initLocation() {
     .catch(() => {});
 }
 
+function initListControls() {
+  const input = $("#lake-filter");
+  input.placeholder = t("list.filter");
+  input.addEventListener("input", () => {
+    state.filter = input.value;
+    renderList();
+  });
+  $("#list-more").addEventListener("click", () => {
+    state.showAll = !state.showAll;
+    renderList();
+  });
+}
+
 function renderList() {
-  $("#lake-list").innerHTML = sortedLakes()
+  const { shown, hidden } = visibleLakes();
+  const more = $("#list-more");
+  const canShrink = state.showAll && state.selected && !state.filter.trim();
+  more.hidden = !(hidden > 0 || canShrink);
+  more.textContent = hidden > 0 ? t("list.more", { n: state.lakes.length }) : t("list.less", { n: NEAREST_SHOWN });
+  $("#lake-list").innerHTML = (shown.length ? shown : [])
     .map((lake) => {
       let status = "loading";
       let line = t("loading");
@@ -440,7 +478,7 @@ function renderList() {
         <span class="line">${esc(line)}</span>
       </button></li>`;
     })
-    .join("");
+    .join("") || `<li class="note">${esc(t("list.none"))}</li>`;
   for (const btn of document.querySelectorAll(".lake-btn")) {
     btn.addEventListener("click", () => selectLake(btn.dataset.lake, { fly: true }));
   }
@@ -476,15 +514,26 @@ function renderDetail() {
       <p>${esc(t("app.pilot", { why: tOr(`lake.${lake.id}.why`, lake.why) }))}</p>
     </header>
     ${summaryCard(lake)}
-    ${satelliteCard(lake, files)}
     ${sentinel2Card(lake, files)}
-    ${radarCard(lake, files)}
-    ${freezeCard(lake, files)}
     ${stationCard(lake, files)}
-    ${estimateCard(lake, files)}
     ${communityCard(lake)}
+    ${folded("satellite", satelliteCard(lake, files))}
+    ${folded("radar", radarCard(lake, files))}
+    ${folded("freeze", freezeCard(lake, files))}
+    ${folded("estimate", estimateCard(lake, files))}
     ${safetyCard()}
   `;
+  for (const d of el.querySelectorAll("details.fold")) {
+    d.addEventListener("toggle", () => (d.open ? state.openCards.add(d.dataset.card) : state.openCards.delete(d.dataset.card)));
+  }
+}
+
+/** A card that starts folded under its title (the less-used sources). */
+function folded(id, html) {
+  return html
+    .replace(/^<div class="card([^"]*)">/, `<details class="card fold$1" data-card="${id}"${state.openCards.has(id) ? " open" : ""}>`)
+    .replace(/<h3>(.*?)<\/h3>/, "<summary><h3>$1</h3></summary>")
+    .replace(/<\/div>$/, "</details>");
 }
 
 const notes = (list) => list.map((n) => `<p class="note">${esc(n)}</p>`).join("");

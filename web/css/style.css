@@ -188,6 +188,24 @@ h3 { font-size: 0.95rem; margin: 0 0 0.35rem; }
 .lakes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .lake-btn .dist { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
 #geo-status { margin: 0 0 0.4rem; }
+.lake-filter input {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+  margin: 0 0 0.5rem;
+}
+#list-more { margin: -0.5rem 0 1rem; }
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 0.4rem; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: "▸"; color: var(--muted); font-size: 0.8rem; }
+details.fold[open] > summary::before { content: "▾"; }
+details.fold > summary h3 { margin: 0; }
+details.fold[open] > summary { margin-bottom: 0.35rem; }
 .scan { color: var(--muted); font-size: 0.8rem; margin: 0 0 0.5rem; }
 #lake-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; }
 .lake-btn {

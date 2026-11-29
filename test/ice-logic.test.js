@@ -405,3 +405,23 @@ test("combinedEstimate: one report per lake, at most three lakes; other-lake sta
   assert.equal(same.evidence[0].key, "stationSameIce");
   assert.ok(same.probability > other.probability);
 });
+
+test("Sentinel-2: a fresh clear view leads and counts as direct evidence", () => {
+  const passes = [
+    { date: "2026-01-29", status: "cloud", clear: 0.1 },
+    { date: "2026-01-31", status: "frozen", clear: 0.98, ice: 0.97, water: 0, green: 0.3 },
+    { date: "2026-02-02", status: "cloud", clear: 0.2 },
+  ];
+  const o = lakeOverview({ sentinel2: passes, asOf: "2026-02-02" });
+  assert.equal(o.basis, "sentinel2");
+  assert.equal(o.s2.date, "2026-01-31");
+  const c = combinedEstimate({ overview: o, asOf: "2026-02-02" });
+  assert.equal(c.level, "observed-frozen");
+  // ten days later the view is older: still evidence, no longer "observed"
+  const later = lakeOverview({ sentinel2: passes, asOf: "2026-02-10" });
+  assert.notEqual(later.basis, "sentinel2");
+  assert.equal(combinedEstimate({ overview: later, asOf: "2026-02-10" }).evidence[0].key, "sentinel2OlderIce");
+  // a newer VIIRS view of open water wins over an older Sentinel-2 view
+  const tl = [{ date: "2026-02-02", status: "open", iceShare: 0 }];
+  assert.equal(lakeOverview({ timeline: tl, sentinel2: passes, asOf: "2026-02-02" }).basis, "satellite");
+});

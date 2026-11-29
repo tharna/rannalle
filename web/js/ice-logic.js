@@ -484,29 +484,32 @@ export function recentReports(reports, asOf, { days = 30, limit = 6 } = {}) {
  * against SYKE observer records (see docs/estimate-calibration.md). Set by
  * hand: station readings of open water (too rare to fit), satellite ice views
  * (always right, but nearly always seen together with other evidence, so the
- * fit cannot weigh them alone) and observers (the reference itself).
+ * fit cannot weigh them alone), Sentinel-2 open-water views (so that a
+ * station reading two weeks old cannot outweigh them after break-up) and
+ * observers (the reference itself). An older Sentinel-2 ice view adds nothing
+ * once the rest is known (fitted weight about zero).
  */
 export const ESTIMATE_MODEL = {
-  intercept: -1.79,
+  intercept: -1.59,
   weights: {
     satelliteFreshIce: 5.5,
     satelliteFreshOpen: -1.36,
     satelliteOlderIce: 3,
-    satelliteOlderOpen: -1.03,
-    radarIce: 1.6,
-    stationSameIce: 4.74,
+    satelliteOlderOpen: -0.97,
+    radarIce: 1.53,
+    stationSameIce: 4.65,
     stationSameOpen: -0.5,
-    stationOtherIce: 2.4,
+    stationOtherIce: 2.28,
     stationOtherOpen: -0.5,
-    reportIce: 0.98,
-    reportOpen: -0.39,
-    modelFrozen: 2.28,
-    modelNow: 0.72,
-    modelNotYet: -3.4,
+    reportIce: 0.93,
+    reportOpen: -0.49,
+    modelFrozen: 2.32,
+    modelNow: 0.79,
+    modelNotYet: -3.36,
     sentinel2FreshIce: 5.5,
-    sentinel2FreshOpen: -3,
-    sentinel2OlderIce: 3,
-    sentinel2OlderOpen: -1.5,
+    sentinel2FreshOpen: -2.5,
+    sentinel2OlderIce: 0,
+    sentinel2OlderOpen: -0.62,
     observerFrozen: 6,
     observerGone: -6,
   },

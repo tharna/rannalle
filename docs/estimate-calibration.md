@@ -45,15 +45,15 @@ Winters: 2023-24, 2024-25, 2025-26. Lake-days compared: 2877.
 
 | Level shown | Lake-days | Actually frozen | Actually open |
 | --- | --- | --- | --- |
-| observed-frozen | 450 | 100% | 0% |
-| very-likely-frozen | 1259 | 99% | 1% |
-| likely-frozen | 223 | 96% | 4% |
-| uncertain | 214 | 54% | 46% |
-| likely-open | 708 | 1% | 99% |
-| observed-open | 23 | 0% | 100% |
+| observed-frozen | 731 | 100% | 0% |
+| very-likely-frozen | 1030 | 99% | 1% |
+| likely-frozen | 156 | 94% | 6% |
+| uncertain | 211 | 60% | 40% |
+| likely-open | 567 | 2% | 98% |
+| observed-open | 182 | 0% | 100% |
 
 Says frozen while the lake was open: 20 of 844 open lake-days.
-Says open while frozen: 6 of 2033 frozen lake-days.
+Says open while frozen: 10 of 2033 frozen lake-days.
 
 ## Each source on its own
 
@@ -63,6 +63,8 @@ When the source pointed one way, how often the lake really was that way:
 | --- | --- | --- |
 | satelliteFreshOpen | 163 | 68% |
 | satelliteOlderOpen | 145 | 88% |
+| sentinel2OlderIce | 554 | 97% |
+| sentinel2OlderOpen | 379 | 81% |
 | radarIce | 1109 | 97% |
 | stationSameIce | 1650 | 98% |
 | stationOtherIce | 391 | 82% |
@@ -81,25 +83,25 @@ they are in-sample; the held-out columns are the honest estimate.
 
 | Left-out winter | App levels: Brier | App levels: right | App levels: too sure | Held-out fit: Brier | Held-out fit: right | Held-out fit: too sure |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2023-24 | 0.027 | 94% | 10 | 0.020 | 98% | 10 |
-| 2024-25 | 0.035 | 95% | 5 | 0.049 | 94% | 32 |
-| 2025-26 | 0.024 | 95% | 5 | 0.026 | 97% | 12 |
+| 2023-24 | 0.027 | 97% | 10 | 0.021 | 98% | 10 |
+| 2024-25 | 0.037 | 95% | 5 | 0.047 | 94% | 16 |
+| 2025-26 | 0.024 | 96% | 5 | 0.020 | 98% | 6 |
 
 Levels from the fitted probability (very likely ≥ 97%, likely ≥ 85%,
 likely open ≤ 15%), each winter scored with weights fitted on the other two:
 
 | Level shown | Lake-days | Actually frozen | Actually open |
 | --- | --- | --- | --- |
-| observed-frozen | 450 | 100% | 0% |
-| very-likely-frozen | 1284 | 99% | 1% |
-| likely-frozen | 163 | 88% | 12% |
-| uncertain | 245 | 66% | 34% |
-| likely-open | 728 | 2% | 98% |
-| observed-open | 7 | 0% | 100% |
+| observed-frozen | 731 | 100% | 0% |
+| very-likely-frozen | 1069 | 99% | 1% |
+| likely-frozen | 109 | 87% | 13% |
+| uncertain | 232 | 61% | 39% |
+| likely-open | 562 | 1% | 99% |
+| observed-open | 174 | 3% | 97% |
 
-Says frozen while open: 36 of 844 open lake-days (app, in-sample: 20).
-Says open while frozen: 11 of 2033 frozen lake-days (app, in-sample: 6).
-Uncertain: 245 lake-days (app, in-sample: 214).
+Says frozen while open: 30 of 844 open lake-days (app, in-sample: 20).
+Says open while frozen: 12 of 2033 frozen lake-days (app, in-sample: 10).
+Uncertain: 232 lake-days (app, in-sample: 211).
 
 Weights fitted on all winters (log-odds per unit, positive = frozen). *App* is
 what web/js/ice-logic.js uses now:
@@ -109,22 +111,26 @@ what web/js/ice-logic.js uses now:
 | satelliteFreshIce | 5.5 (fixed) | 5.5 | 450 |
 | satelliteFreshOpen | -1.36 | -1.36 | 163 |
 | satelliteOlderIce | 3 (fixed) | 3 | 300 |
-| satelliteOlderOpen | -1.03 | -1.03 | 145 |
-| radarIce | 1.60 | 1.6 | 1109 |
-| stationSameIce | 4.74 | 4.74 | 1650 |
+| satelliteOlderOpen | -0.97 | -0.97 | 145 |
+| sentinel2FreshIce | 5.5 (fixed) | 5.5 | 531 |
+| sentinel2FreshOpen | -2.5 (fixed) | -2.5 | 214 |
+| sentinel2OlderIce | -0.15 | 0 | 554 |
+| sentinel2OlderOpen | -0.62 | -0.62 | 379 |
+| radarIce | 1.53 | 1.53 | 1109 |
+| stationSameIce | 4.65 | 4.65 | 1650 |
 | stationSameOpen | -0.5 (fixed) | -0.5 | 12 |
-| stationOtherIce | 2.40 | 2.4 | 391 |
+| stationOtherIce | 2.28 | 2.28 | 391 |
 | stationOtherOpen | -0.5 (fixed) | -0.5 | 11 |
-| reportIce | 0.98 | 0.98 | 411 |
-| reportOpen | -0.39 | -0.39 | 126 |
-| modelFrozen | 2.28 | 2.28 | 1714 |
-| modelNow | 0.72 | 0.72 | 235 |
-| modelNotYet | -3.40 | -3.4 | 712 |
-| (no evidence: intercept) | -1.79 | -1.79 | |
+| reportIce | 0.93 | 0.93 | 411 |
+| reportOpen | -0.49 | -0.49 | 126 |
+| modelFrozen | 2.32 | 2.32 | 1714 |
+| modelNow | 0.79 | 0.79 | 235 |
+| modelNotYet | -3.36 | -3.36 | 712 |
+| (no evidence: intercept) | -1.59 | -1.59 | |
 
 ## Before the fitted weights (hand-set, until Nov 2026)
 
 Same replay with the earlier hand-set weights and score thresholds: says frozen
 while open on 71 of 844 open lake-days, says open while frozen on 18 of 2033
 frozen lake-days. With fitted weights, scored on winters left out of the fit:
-36 and 11.
+36 and 11. Adding Sentinel-2 (Nov 2026): 30 and 12.

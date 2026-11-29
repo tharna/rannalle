@@ -96,10 +96,14 @@ function features(s) {
 const ALL_KEYS = ["satelliteFreshIce", "satelliteFreshOpen", "satelliteOlderIce", "satelliteOlderOpen", "sentinel2FreshIce", "sentinel2FreshOpen", "sentinel2OlderIce", "sentinel2OlderOpen", "radarIce", "stationSameIce", "stationSameOpen", "stationOtherIce", "stationOtherOpen", "reportIce", "reportOpen", "modelFrozen", "modelNow", "modelNotYet"];
 // Fixed by hand, not fitted:
 // - station readings of open water: too rare (about a dozen days each)
-// - satellite ice views: right on every lake-day they occur, but nearly always
-//   together with station and model evidence, so the fit cannot tell how much
-//   they are worth alone; on their own they must still say "frozen"
-const FIXED = { stationSameOpen: -0.5, stationOtherOpen: -0.5, satelliteFreshIce: 5.5, satelliteOlderIce: 3 };
+// - satellite ice views (VIIRS and Sentinel-2): right on all lake-days they
+//   occur, but nearly always together with station and model evidence, so the
+//   fit cannot tell how much they are worth alone; on their own they must
+//   still say "frozen"
+// - Sentinel-2 open-water views: fitted freely, their weight drops so low in
+//   some winters that a station reading two weeks old outweighs fresh
+//   open-water images after break-up
+const FIXED = { stationSameOpen: -0.5, stationOtherOpen: -0.5, satelliteFreshIce: 5.5, satelliteOlderIce: 3, sentinel2FreshIce: 5.5, sentinel2FreshOpen: -2.5 };
 const KEYS = ALL_KEYS.filter((k) => !(k in FIXED));
 for (const s of samples) s.x = features(s);
 
@@ -225,7 +229,7 @@ L.push(`| (no evidence: intercept) | ${all.b.toFixed(2)} | ${ESTIMATE_MODEL.inte
   "Same replay with the earlier hand-set weights and score thresholds: says frozen",
   "while open on 71 of 844 open lake-days, says open while frozen on 18 of 2033",
   "frozen lake-days. With fitted weights, scored on winters left out of the fit:",
-  "36 and 11.", "");
+  "36 and 11. Adding Sentinel-2 (Nov 2026): 30 and 12.", "");
 
 writeFileSync(new URL("docs/estimate-calibration.md", root), L.join("\n"));
 writeFileSync(new URL("validation/.cache/estimate-weights.json", root), JSON.stringify({ intercept: all.b, weights: { ...all.w, ...FIXED }, thresholds: THRESHOLDS }, null, 1));
